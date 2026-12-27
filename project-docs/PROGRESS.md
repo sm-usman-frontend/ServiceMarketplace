@@ -144,3 +144,11 @@
 - [x] ADMIN LOGIN READY: username Admin07 verify line barkarar; command dobara chalane par bhi idempotent
 - [x] Tests: backend 47 passed (366 assertions, naye 5 Round7 tests: existing mobile promote + Admin07 login, +92 mobile promote, email-typo account reuse, conflict wazeh error, fresh + idempotent), frontend lint 0/0, build kamyab, E2E 17/17 asal backend ke sath (existing-mobile account ko command se Super Admin bana kar /admin login samet; bot test selector strict-mode fix)
 - [ ] APK yahan Java network permission ki wajah se nahi banta; build-apk.bat repo root mein one-click PC build ke liye hai
+
+## Round 8 — Asaan Super Admin setup screen + APK/iOS build workflows (2026-12-27)
+- [x] create-admin.bat ki jagah asaan tareeqa: /admin kholne par agar koi super_admin maujood nahi to "Pehli dafa Super Admin banao" screen (username Admin07, email/mobile pehle se bhare, sirf password + confirm eye icon ke sath, ek button), bante hi seedha panel
+- [x] Security: setup endpoint (GET /admin/setup-status, POST /admin/setup throttle 5/min) sirf zero super_admin par allowed; pehla admin bante hi hamesha 403 band; existing username/email/mobile account promote hota hai, conflict par 422, audit log, teeno languages
+- [x] Phone test ke liye app ke andar server-address setting: API configured na ho to banner mein PC ka WiFi address (maslan http://192.168.1.10:8000) likh kar Save; LAN http override ab native debug build mein bhi accept hota hai (public http kabhi nahi, release mein https lazmi)
+- [x] GitHub Actions free workflow .github/workflows/build-android-apk.yml: push (frontend changes) ya manual Run workflow par frontend build + Capacitor sync + Gradle assembleDebug, artifact ServiceMarketplace-v1.02-debug.apk (30 din)
+- [x] iOS: .github/workflows/build-ios-simulator.yml macOS par unsigned simulator compile check (manual). Asal iPhone par install ke liye Apple Developer account + signing/TestFlight lazmi hai, baghair is ke IPA iPhone par nahi chalega — jhoota claim nahi
+- [x] Tests: backend 50 passed (383 assertions, naye 3 Round8 setup tests), frontend lint 0/0, build kamyab, E2E 18/18 asal backend ke sath (setup screen prefilled details samet)

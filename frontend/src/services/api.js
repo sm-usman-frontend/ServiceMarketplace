@@ -18,7 +18,6 @@ import { Capacitor } from '@capacitor/core'
  */
 
 const isNative = Capacitor.isNativePlatform()
-const isDev = Boolean(import.meta.env.DEV)
 
 function isPrivateOrLocalHost(hostname) {
   const host = String(hostname || '').toLowerCase()
@@ -41,9 +40,10 @@ function validateBaseUrl(raw) {
   }
   if (url.protocol === 'https:') {
     // https is always acceptable (production API, staging, tunnels).
-  } else if (url.protocol === 'http:' && isDev && isPrivateOrLocalHost(url.hostname)) {
-    // Plain http only for local/LAN development, never in a release build
-    // (Android/iOS block cleartext traffic anyway).
+  } else if (url.protocol === 'http:' && isPrivateOrLocalHost(url.hostname)) {
+    // Plain http sirf local/LAN address par (phone test: PC ka WiFi IP).
+    // Public http kabhi nahi. Debug APK mein cleartext LAN allowed hai,
+    // release mein Android/iOS cleartext block karte hain, wahan https lazmi hai.
   } else {
     return null
   }

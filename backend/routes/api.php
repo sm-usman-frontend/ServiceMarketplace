@@ -2,7 +2,7 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\V1\{AdminController, AuthController, CategoryController, ContractorInquiryController, HealthController, OtpController, ProviderController, ReviewController, ServiceRequestController};
+use App\Http\Controllers\Api\V1\{AdminController, AdminSetupController, AuthController, CategoryController, ContractorInquiryController, HealthController, OtpController, ProviderController, ReviewController, ServiceRequestController};
 use Illuminate\Support\Facades\DB;
 
 Route::prefix('v1')->group(function () {
@@ -27,6 +27,9 @@ Route::prefix('v1')->group(function () {
     Route::get('/providers/{provider}', [ProviderController::class, 'show'])->whereNumber('provider');
     Route::get('/providers/{provider}/reviews', [ReviewController::class, 'publicForProvider'])->whereNumber('provider');
     Route::post('/auth/register', [AuthController::class, 'register']);
+    // First-time Super Admin setup: sirf jab koi super_admin na ho (Round 8).
+    Route::get('/admin/setup-status', [AdminSetupController::class, 'status']);
+    Route::post('/admin/setup', [AdminSetupController::class, 'store'])->middleware('throttle:5,1');
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:20,1');
     Route::post('/auth/password/reset', [AuthController::class, 'resetPassword'])->middleware('throttle:10,1');
     Route::post('/auth/provider/activate', [AuthController::class, 'activateProvider']);

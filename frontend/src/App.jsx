@@ -116,11 +116,7 @@ function Layout({ children }) {
           </nav>
         </div>
       </header>
-      {apiConfigError && (
-        <div className="config-banner" role="alert">
-          <strong>{t('configErrorTitle')}:</strong> {apiConfigError}
-        </div>
-      )}
+      {apiConfigError && <ServerAddressBanner />}
       <main className="page-content">{children}</main>
       <footer className="app-footer">
         <img className="footer-logo" src={LOGO_SRC} alt="" />
@@ -134,6 +130,29 @@ function Layout({ children }) {
         {token ? <NavLink to="/dashboard"><span className="nav-icon">◉</span><span>{t('dashboard')}</span></NavLink> : <NavLink to="/login"><span className="nav-icon">○</span><span>{t('login')}</span></NavLink>}
         <NavLink to="/notifications"><span className="nav-icon">♢</span><span>{t('notifications')}</span></NavLink>
       </nav>
+    </div>
+  )
+}
+
+function ServerAddressBanner() {
+  const { t } = useTranslation()
+  const [address, setAddress] = useState('')
+  const [message, setMessage] = useState('')
+  const save = () => {
+    const value = address.trim().replace(/\/+$/, '')
+    if (!/^https?:\/\/[^\s]+$/.test(value)) { setMessage(t('serverAddressInvalid')); return }
+    try { localStorage.setItem('apiBaseUrl', value) } catch { /* ignore */ }
+    window.location.reload()
+  }
+  return (
+    <div className="config-banner" role="alert">
+      <strong>{t('serverAddressTitle')}</strong>
+      <div>{t('serverAddressText')}</div>
+      {message && <div>{message}</div>}
+      <div className="d-flex gap-2 mt-2">
+        <input className="form-control" placeholder="http://192.168.1.10:8000" value={address} onChange={(e) => setAddress(e.target.value)} inputMode="url" />
+        <button type="button" className="btn btn-primary" onClick={save}>{t('serverAddressSave')}</button>
+      </div>
     </div>
   )
 }
@@ -1181,6 +1200,61 @@ function AccountDeletionPage() {
   }
   return <Layout><div className="form-card"><h1>{t('accountDeletion')}</h1>{message&&<div className="alert alert-warning">{message}</div>}<form onSubmit={requestDeletion}><label className="form-label">{t('typeDelete')}</label><input className="form-control mb-3" value={confirmation} onChange={e=>setConfirmation(e.target.value)} required/><button className="btn btn-danger">{t('requestDeletion')}</button></form></div></Layout>
 }
+function AdminSetupScreen({ onAdminLogin }) {
+  const { t } = useTranslation()
+  const [form, setForm] = useState({ username: 'Admin07', email: 'engrusman2211@gmail.com', mobile: '03148009273', password: '', password_confirmation: '' })
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value })
+  const submit = async (event) => {
+    event.preventDefault()
+    setBusy(true); setMessage('')
+    try {
+      const response = await api.post('/admin/setup', form)
+      setAuthToken(response.data.token)
+      setMessage(t('adminSetupDone'))
+      onAdminLogin()
+    } catch (error) {
+      const data = error.response?.data
+      setMessage(data?.message || (error.response ? t('error') : t('serverUnreachable')))
+    } finally { setBusy(false) }
+  }
+  return (
+    <div className="admin-login-page">
+      <div className="admin-login-orb admin-login-orb-a" aria-hidden="true" />
+      <div className="admin-login-orb admin-login-orb-b" aria-hidden="true" />
+      <div className="admin-login-card">
+        <div className="admin-login-lang"><LanguageSelector /></div>
+        <img className="admin-login-logo" src={LOGO_SRC} alt="" />
+        <div className="admin-login-shield" aria-hidden="true">🛡️</div>
+        <h1>{t('adminSetupTitle')}</h1>
+        <p className="admin-login-subtitle">{t('adminSetupSubtitle')}</p>
+        {message && <div className="alert alert-info" role="alert">{message}</div>}
+        <form onSubmit={submit} className="admin-login-form">
+          <div>
+            <label className="form-label" htmlFor="setupUsername">{t('username')}</label>
+            <input id="setupUsername" type="text" autoComplete="username" className="form-control" required value={form.username} onChange={set('username')} />
+          </div>
+          <div>
+            <label className="form-label" htmlFor="setupEmail">{t('email')}</label>
+            <input id="setupEmail" type="email" autoComplete="email" className="form-control" required value={form.email} onChange={set('email')} />
+          </div>
+          <div>
+            <label className="form-label" htmlFor="setupMobile">{t('mobileNumber')}</label>
+            <input id="setupMobile" type="tel" autoComplete="tel" className="form-control" required value={form.mobile} onChange={set('mobile')} />
+          </div>
+          <PasswordInput id="setupPassword" label={t('password')} autoComplete="new-password" minLength={8} value={form.password} onChange={set('password')} />
+          <PasswordInput id="setupPasswordConfirm" label={t('confirmPassword')} autoComplete="new-password" minLength={8} value={form.password_confirmation} onChange={set('password_confirmation')} />
+          <button className="btn btn-primary w-100 admin-login-btn" type="submit" disabled={busy}>
+            {busy ? t('adminChecking') : t('adminSetupButton')}
+          </button>
+        </form>
+        <NavLink className="admin-login-home" to="/">{t('backToHome')}</NavLink>
+      </div>
+    </div>
+  )
+}
+
 function AdminLoginScreen({ onAdminLogin }) {
   const { t } = useTranslation()
   const [username, setUsername] = useState('')
@@ -1240,9 +1314,16 @@ function AdminPage() {
   const { t } = useTranslation()
   // checking | guest | denied | admin — panel sirf 'admin' par render hota hai,
   // is liye baghair login sidebar/stats/data ka flash bhi nahi aata.
-  const [state, setState] = useState(() => (getAuthToken() ? 'checking' : 'guest'))
+  const [state, setState] = useState('checking')
   useEffect(() => {
-    if (!getAuthToken()) return undefined
+    if (!getAuthToken()) {
+      // Pehli dafa hai aur Super Admin nahi bana to setup screen, warna login.
+      let cancelled = false
+      api.get('/admin/setup-status')
+        .then((r) => { if (!cancelled) setState(r.data.setup_required ? 'setup' : 'guest') })
+        .catch(() => { if (!cancelled) setState('guest') })
+      return () => { cancelled = true }
+    }
     let cancelled = false
     api.get('/auth/me')
       .then((response) => {
@@ -1269,6 +1350,7 @@ function AdminPage() {
       </div>
     )
   }
+  if (state === 'setup') return <AdminSetupScreen onAdminLogin={() => setState('admin')} />
   if (state === 'guest') return <AdminLoginScreen onAdminLogin={() => setState('admin')} />
   if (state === 'denied') {
     return (

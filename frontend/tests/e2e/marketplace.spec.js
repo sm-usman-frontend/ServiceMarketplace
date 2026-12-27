@@ -284,3 +284,15 @@ test('admin route guard: login screen first, wrong password blocked, customer de
   await page.getByRole('button', { name: /Logout and switch account/ }).click()
   await expect(page.getByRole('heading', { name: 'Admin Login' })).toBeVisible()
 })
+
+test('first-time Super Admin setup screen shows prefilled details', async ({ page }) => {
+  await page.route('**/api/v1/admin/setup-status', (route) =>
+    route.fulfill({ json: { setup_required: true } }))
+  await page.goto('/admin')
+  await expect(page.getByRole('heading', { name: /Create your Super Admin/ })).toBeVisible()
+  await expect(page.getByLabel('Username')).toHaveValue('Admin07')
+  await expect(page.getByLabel('Email')).toHaveValue('engrusman2211@gmail.com')
+  await expect(page.getByLabel('Mobile number')).toHaveValue('03148009273')
+  await expect(page.getByRole('button', { name: 'Create Super Admin' })).toBeVisible()
+  await expect(page.getByText('Super Admin Panel')).toHaveCount(0)
+})
