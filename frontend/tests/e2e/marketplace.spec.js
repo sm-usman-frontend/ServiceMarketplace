@@ -44,7 +44,7 @@ test('account deletion page renders', async ({ page }) => {
 test('login page accepts invalid credentials and shows clear feedback', async ({ page }) => {
   await page.goto('/login')
   await expect(page.getByRole('heading', { name: 'Login', exact: true })).toBeVisible()
-  await page.getByLabel('Mobile number').fill('03001230000')
+  await page.getByLabel('Mobile / Email / Username').fill('03001230000')
   await page.getByLabel('Password', { exact: true }).fill('wrong-password')
   await page.locator('form').getByRole('button', { name: 'Login', exact: true }).click()
   await expect(page.getByText(/Invalid mobile number or password|Unable to reach server/i)).toBeVisible()
@@ -184,8 +184,59 @@ test('forgot password: demo code resets password and new password logs in', asyn
   await page.getByRole('button', { name: 'Reset password' }).click()
   await expect(page.getByText(/Password reset successfully/)).toBeVisible()
   await expect(page).toHaveURL(/\/login$/)
-  await page.getByLabel('Mobile number').fill(mobile)
+  await page.getByLabel('Mobile / Email / Username').fill(mobile)
   await page.getByLabel('Password', { exact: true }).fill('NewPassword123')
   await page.locator('form').getByRole('button', { name: 'Login', exact: true }).click()
   await expect(page).toHaveURL(/\/$/)
+})
+
+test('super admin logs in with username, panel sections, approve provider, change password', async ({ page, request }) => {
+  // Local E2E admin seed: php artisan service-marketplace:create-super-admin --username=Admin07 ...
+  const username = process.env.E2E_ADMIN_USERNAME || 'Admin07'
+  const password = process.env.E2E_ADMIN_PASSWORD || 'E2EAdminPass123'
+  const newPassword = 'E2EAdminPass456'
+  // Pending provider pehle register karo taake approve test ho sake.
+  const mobile = `0303${String(Date.now()).slice(-7)}`
+  const registered = await request.post('http://127.0.0.1:8000/api/v1/auth/register', {
+    data: {
+      name: 'Panel Test Provider', mobile, password: 'StrongPassword123',
+      password_confirmation: 'StrongPassword123', role: 'provider', city: 'Lahore',
+      consent: true, category_slug: 'plumber', business_name: `Panel Plumbing ${mobile}`,
+      description: 'Panel test', skills: ['Pipe Fitting'],
+    },
+  })
+  expect(registered.ok()).toBeTruthy()
+  await page.goto('/login')
+  await page.getByLabel('Mobile / Email / Username').fill(username)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.locator('form').getByRole('button', { name: 'Login', exact: true }).click()
+  await expect(page).toHaveURL(/\/admin$/)
+  await expect(page.getByRole('button', { name: /Overview/ })).toBeVisible()
+  await expect(page.getByText('Total users')).toBeVisible()
+  await page.getByRole('button', { name: /Pending Providers/ }).click()
+  const card = page.locator('article', { hasText: `Panel Plumbing ${mobile}` })
+  await expect(card).toBeVisible()
+  await card.getByRole('button', { name: 'Approve', exact: true }).click()
+  await expect(card).toHaveCount(0)
+  await page.getByRole('button', { name: /All Providers/ }).click()
+  await expect(page.locator('article', { hasText: `Panel Plumbing ${mobile}` })).toBeVisible()
+  // Panel se password change, phir naye password se login, phir wapas purana (rerun ke liye).
+  await page.getByRole('button', { name: /My Account/ }).click()
+  await page.getByLabel('Current password').fill(password)
+  await page.getByLabel('New password').fill(newPassword)
+  await page.getByLabel('Confirm password').fill(newPassword)
+  await page.getByRole('button', { name: 'Change password' }).click()
+  await expect(page.getByText(/Password changed/)).toBeVisible()
+  await page.evaluate(() => localStorage.removeItem('token'))
+  await page.goto('/login')
+  await page.getByLabel('Mobile / Email / Username').fill(username)
+  await page.getByLabel('Password', { exact: true }).fill(newPassword)
+  await page.locator('form').getByRole('button', { name: 'Login', exact: true }).click()
+  await expect(page).toHaveURL(/\/admin$/)
+  await page.getByRole('button', { name: /My Account/ }).click()
+  await page.getByLabel('Current password').fill(newPassword)
+  await page.getByLabel('New password').fill(password)
+  await page.getByLabel('Confirm password').fill(password)
+  await page.getByRole('button', { name: 'Change password' }).click()
+  await expect(page.getByText(/Password changed/)).toBeVisible()
 })

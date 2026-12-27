@@ -6,6 +6,7 @@ import { FALLBACK_CATEGORIES, LOGO_SRC, catalogEntry, categoryImage, localizedCa
 import { PROVINCE_NAMES, areasForCity, citiesForProvince, findCity, findProvince, locationFromNominatim, nearestCity } from './data/pakistanLocations.js'
 import { bestVoiceParse } from './utils/voiceSearch.js'
 import ServiceBot from './components/ServiceBot.jsx'
+import AdminPanel from './components/AdminPanel.jsx'
 import './App.css'
 
 function LanguageSelector() {
@@ -682,7 +683,8 @@ function AuthPage() {
     try {
       const response = await api.post('/auth/login', { mobile: login.mobile.trim(), password: login.password })
       setAuthToken(response.data.token)
-      navigate('/')
+      const roles = response.data.roles || []
+      navigate(roles.includes('super_admin') || roles.includes('staff') ? '/admin' : '/')
     } catch (error) {
       const responseErrors = error.response?.data?.errors
       const firstError = responseErrors ? Object.values(responseErrors).flat()[0] : null
@@ -729,7 +731,7 @@ function AuthPage() {
         {message && <div className="alert alert-info">{message}</div>}
         {mode === 'login' ? (
           <form onSubmit={loginSubmit} className="row g-3">
-            <div className="col-md-6"><label className="form-label" htmlFor="loginMobile">{t('mobile')}</label><input id="loginMobile" type="text" inputMode="tel" autoComplete="username" className="form-control" required value={login.mobile} onChange={(e) => setLogin({ ...login, mobile: e.target.value })} /></div>
+            <div className="col-md-6"><label className="form-label" htmlFor="loginMobile">{t('loginIdentifier')}</label><input id="loginMobile" type="text" inputMode="tel" autoComplete="username" className="form-control" required value={login.mobile} onChange={(e) => setLogin({ ...login, mobile: e.target.value })} /></div>
             <div className="col-md-6"><PasswordInput id="loginPassword" label={t('password')} autoComplete="current-password" value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} /></div>
             <div className="col-12 d-flex flex-wrap align-items-center gap-3">
               <button className="btn btn-primary" type="submit">{t('login')}</button>
@@ -1180,201 +1182,7 @@ function AccountDeletionPage() {
   return <Layout><div className="form-card"><h1>{t('accountDeletion')}</h1>{message&&<div className="alert alert-warning">{message}</div>}<form onSubmit={requestDeletion}><label className="form-label">{t('typeDelete')}</label><input className="form-control mb-3" value={confirmation} onChange={e=>setConfirmation(e.target.value)} required/><button className="btn btn-danger">{t('requestDeletion')}</button></form></div></Layout>
 }
 function AdminPage() {
-  const { t }=useTranslation()
-  const [stats,setStats]=useState(null)
-  const [error,setError]=useState('')
-  const [pending,setPending]=useState([])
-  const [settings,setSettings]=useState({})
-  const [reports,setReports]=useState([])
-  const [contractors,setContractors]=useState([])
-  const [categories,setCategories]=useState([])
-  const [auditLogs,setAuditLogs]=useState([])
-  const [categoryProposals,setCategoryProposals]=useState([])
-  const [newCategory,setNewCategory]=useState({name:'',slug:'',is_active:true})
-  const [subcategories,setSubcategories]=useState([])
-  const [newSubcategory,setNewSubcategory]=useState({category_id:'',name:'',slug:'',is_active:true,translations:{en:'',ur:'',roman:''}})
-  const [staff,setStaff]=useState([])
-  const [staffMobile,setStaffMobile]=useState('')
-  const [staffRole,setStaffRole]=useState('staff')
-  const load=useCallback(()=>{
-    api.get('/admin/dashboard').then(r=>setStats(r.data)).catch(e=>setError(e.response?.data?.message||t('loginRequired')))
-    api.get('/admin/providers/pending').then(r=>setPending(r.data.data||[])).catch(()=>setPending([]))
-    api.get('/admin/settings').then(r=>setSettings(r.data.data||{})).catch(()=>setSettings({}))
-    api.get('/admin/review-reports').then(r=>setReports(r.data.data||[])).catch(()=>setReports([]))
-    api.get('/admin/contractor-inquiries').then(r=>setContractors(r.data.data||[])).catch(()=>setContractors([]))
-    api.get('/admin/categories').then(r=>setCategories(r.data.data||[])).catch(()=>setCategories([]))
-    api.get('/admin/audit-logs').then(r=>setAuditLogs(r.data.data||[])).catch(()=>setAuditLogs([]))
-    api.get('/admin/category-proposals').then(r=>setCategoryProposals(r.data.data||[])).catch(()=>setCategoryProposals([]))
-    api.get('/admin/subcategories').then(r=>setSubcategories(r.data.data||[])).catch(()=>setSubcategories([]))
-    api.get('/admin/staff').then(r=>setStaff(r.data.data||[])).catch(()=>setStaff([]))
-  },[t])
-  useEffect(()=>load(),[load])
-  const moderate=async(provider,status)=>{
-    const reason=status==='rejected'?window.prompt('Reason for rejection',''):undefined
-    try{await api.patch(`/admin/providers/${provider}`,{status,reason});load()}catch(e){setError(e.response?.data?.message||t('error'))}
-  }
-  const updateContractor=async(inquiry,status)=>{
-    try{await api.patch(`/contractor-inquiries/${inquiry}/status`,{status});load()}catch(e){setError(e.response?.data?.message||t('error'))}
-  }
-  const exportRows=async type=>{
-    const response=await api.get('/admin/export',{params:{type},responseType:'blob'})
-    const url=window.URL.createObjectURL(response.data)
-    const anchor=document.createElement('a')
-    anchor.href=url
-    anchor.download=`${type}-export.csv`
-    anchor.click()
-    window.URL.revokeObjectURL(url)
-  }
-  const createCategory=async event=>{
-    event.preventDefault()
-    try{await api.post('/admin/categories',newCategory);setNewCategory({name:'',slug:'',is_active:true});load()}catch(e){setError(e.response?.data?.message||t('error'))}
-  }
-  const toggleCategory=async category=>{
-    try{await api.patch(`/admin/categories/${category.id}`,{is_active:!category.is_active});load()}catch(e){setError(e.response?.data?.message||t('error'))}
-  }
-  const createSubcategory=async event=>{
-    event.preventDefault()
-    try{
-      await api.post('/admin/subcategories',newSubcategory)
-      setNewSubcategory({category_id:'',name:'',slug:'',is_active:true,translations:{en:'',ur:'',roman:''}})
-      load()
-    }catch(e){setError(e.response?.data?.message||t('error'))}
-  }
-  const toggleSubcategory=async subcategory=>{
-    try{await api.patch(`/admin/subcategories/${subcategory.id}`,{is_active:!subcategory.is_active});load()}catch(e){setError(e.response?.data?.message||t('error'))}
-  }
-  const savePaymentMode=async event=>{
-    event.preventDefault()
-    try{
-      await api.put('/admin/settings',{
-        payment_mode:'free_manual',
-        paid_gateway_enabled:false,
-        contact_unlock_manual_approval:true,
-        contact_unlock_fee:0,
-        lead_fee:0,
-        commission_percent:0,
-        subscription_enabled:false,
-        featured_listings_enabled:false,
-        premium_profiles_enabled:false,
-        contractor_project_fee:0,
-      })
-      load()
-    }catch(e){setError(e.response?.data?.message||t('error'))}
-  }
-  const assignStaff=async event=>{
-    event.preventDefault()
-    try{
-      await api.post('/admin/staff',{mobile:staffMobile,role:staffRole})
-      setStaffMobile('')
-      load()
-    }catch(e){setError(e.response?.data?.message||t('error'))}
-  }
-  const removeStaff=async staffId=>{
-    try{await api.delete(`/admin/staff/${staffId}`);load()}catch(e){setError(e.response?.data?.message||t('error'))}
-  }
-  const editSubcategory=async subcategory=>{
-    const name=window.prompt(t('subcategoryName'),subcategory.name)
-    if(name===null||name.trim()==='') return
-    const enAnswer=window.prompt('English name',subcategory.translations?.en||name)
-    const urAnswer=window.prompt('Urdu name',subcategory.translations?.ur||'')
-    const romanAnswer=window.prompt('Roman Urdu name',subcategory.translations?.roman||'')
-    const en=enAnswer===null?(subcategory.translations?.en||name):enAnswer
-    const ur=urAnswer===null?(subcategory.translations?.ur||''):urAnswer
-    const roman=romanAnswer===null?(subcategory.translations?.roman||''):romanAnswer
-    try{
-      await api.patch(`/admin/subcategories/${subcategory.id}`,{name:name.trim(),translations:{en,ur,roman}})
-      load()
-    }catch(e){setError(e.response?.data?.message||t('error'))}
-  }
-  const updateReport=async (reportId,status)=>{
-    try{await api.patch(`/admin/review-reports/${reportId}`,{status});load()}catch(e){setError(e.response?.data?.message||t('error'))}
-  }
-  const moderateProposal=async(proposal,status)=>{
-    const reason=status==='rejected'?window.prompt('Reason for rejection',''):undefined
-    try{await api.patch(`/admin/category-proposals/${proposal}`,{status,reason});load()}catch(e){setError(e.response?.data?.message||t('error'))}
-  }
-  return (
-    <Layout>
-      <h1>{t('adminDashboard')}</h1>
-      {error&&<div className="alert alert-danger">{error}</div>}
-      <div className="provider-grid">
-        {stats&&Object.entries(stats).map(([key,value])=><article className="provider-card" key={key}><h2>{value}</h2><p>{key.replaceAll('_',' ')}</p></article>)}
-      </div>
-      <h2 className="mt-4">{t('pendingProviders')}</h2>
-      {pending.length===0?<p>{t('noPendingProviders')}</p>:pending.map(p=>
-        <article className="provider-card mb-2" key={p.id}>
-          <h3>{p.business_name||p.user_id}</h3><p>{p.city} - {p.description}</p>
-          <button className="btn btn-success me-2" onClick={()=>moderate(p.id,'approved')}>{t('approve')}</button>
-          <button className="btn btn-warning me-2" onClick={()=>moderate(p.id,'changes_requested')}>{t('requestChanges')}</button>
-          <button className="btn btn-danger" onClick={()=>moderate(p.id,'rejected')}>{t('reject')}</button>
-        </article>
-      )}
-      <h2 className="mt-4">{t('contractorInquiries')}</h2>
-      {contractors.length===0?<p>{t('noContractors')}</p>:contractors.map(c=>
-        <article className="provider-card mb-2" key={c.id}>
-          <h3>{c.name}</h3><p>{c.project_type} - {c.status} - {c.location}</p>
-          <button className="btn btn-sm btn-primary me-2" onClick={()=>updateContractor(c.id,'reviewing')}>{t('reviewing')}</button>
-          <button className="btn btn-sm btn-success" onClick={()=>updateContractor(c.id,'completed')}>{t('completed')}</button>
-        </article>
-      )}
-      <h2 className="mt-4">{t('platformSettings')}</h2>
-      <div className="provider-grid">
-        {Object.entries(settings).map(([key,value])=><article className="provider-card" key={key}><strong>{key}</strong><p>{String(value)}</p></article>)}
-      </div>
-      <form onSubmit={savePaymentMode} className="form-card mt-3">
-        <h3>{t('freeMode')}</h3>
-        <p>{t('freeModeDescription')}</p>
-        <button className="btn btn-success">{t('activateFreeMode')}</button>
-      </form>
-      <h2 className="mt-4">{t('categories')}</h2>
-      <form onSubmit={createCategory} className="row g-2 mb-3">
-        <div className="col-md-5"><input className="form-control" required placeholder={t('categoryName')} value={newCategory.name} onChange={e=>setNewCategory({...newCategory,name:e.target.value})}/></div>
-        <div className="col-md-5"><input className="form-control" placeholder={t('slugOptional')} value={newCategory.slug} onChange={e=>setNewCategory({...newCategory,slug:e.target.value})}/></div>
-        <div className="col-md-2"><button className="btn btn-primary w-100">{t('addCategory')}</button></div>
-      </form>
-      {categories.map(c=><article className="provider-card mb-2" key={c.id}><strong>{c.name}</strong> - {c.is_active?'Active':'Disabled'} - order {c.sort_order}<button className="btn btn-sm btn-outline-secondary ms-3" onClick={()=>toggleCategory(c)}>{c.is_active?t('disable'):t('enable')}</button></article>)}
-      <h3 className="mt-3">{t('subcategories')}</h3>
-      <form onSubmit={createSubcategory} className="row g-2 mb-3">
-        <div className="col-md-3">
-          <select className="form-select" required value={newSubcategory.category_id} onChange={e=>setNewSubcategory({...newSubcategory,category_id:e.target.value})}>
-            <option value="">-- {t('category')} --</option>
-            {categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </div>
-        <div className="col-md-3"><input className="form-control" required placeholder={t('subcategoryName')} value={newSubcategory.name} onChange={e=>setNewSubcategory({...newSubcategory,name:e.target.value})}/></div>
-        <div className="col-md-2"><input className="form-control" placeholder={t('slugOptional')} value={newSubcategory.slug} onChange={e=>setNewSubcategory({...newSubcategory,slug:e.target.value})}/></div>
-        <div className="col-md-4"><button className="btn btn-primary w-100">{t('addSubcategory')}</button></div>
-        <div className="col-md-4"><input className="form-control" placeholder="English name" value={newSubcategory.translations.en} onChange={e=>setNewSubcategory({...newSubcategory,translations:{...newSubcategory.translations,en:e.target.value}})}/></div>
-        <div className="col-md-4"><input className="form-control" placeholder="Urdu name" value={newSubcategory.translations.ur} onChange={e=>setNewSubcategory({...newSubcategory,translations:{...newSubcategory.translations,ur:e.target.value}})}/></div>
-        <div className="col-md-4"><input className="form-control" placeholder="Roman Urdu name" value={newSubcategory.translations.roman} onChange={e=>setNewSubcategory({...newSubcategory,translations:{...newSubcategory.translations,roman:e.target.value}})}/></div>
-      </form>
-      {subcategories.map(s=><article className="provider-card mb-2" key={s.id}>
-        <strong>{s.name}</strong> - {s.category_name} - {s.is_active?'Active':'Disabled'}
-        {s.translations?.en&&<p className="mb-1">EN: {s.translations.en}</p>}
-        {s.translations?.ur&&<p className="mb-1">UR: {s.translations.ur}</p>}
-        {s.translations?.roman&&<p className="mb-1">Roman: {s.translations.roman}</p>}
-        <button className="btn btn-sm btn-primary me-2" onClick={()=>editSubcategory(s)}>{t('edit')}</button>
-        <button className="btn btn-sm btn-outline-secondary" onClick={()=>toggleSubcategory(s)}>{s.is_active?t('disable'):t('enable')}</button>
-      </article>)}
-      <h3 className="mt-3">{t('categoryProposals')}</h3>
-      {categoryProposals.length===0?<p>{t('noCategoryProposals')}</p>:categoryProposals.map(p=><article className="provider-card mb-2" key={p.id}><strong>{p.name}</strong><p>{p.subcategory||''} - {p.status}</p>{p.status==='pending'&&<><button className="btn btn-sm btn-success me-2" onClick={()=>moderateProposal(p.id,'approved')}>{t('approve')}</button><button className="btn btn-sm btn-danger" onClick={()=>moderateProposal(p.id,'rejected')}>{t('reject')}</button></>}</article>)}
-      <h2 className="mt-4">{t('reviewReports')}</h2>
-      {reports.length===0?<p>{t('noReports')}</p>:reports.map(r=><article className="provider-card mb-2" key={r.id}><p>{r.reason} - {r.status}</p><button className="btn btn-sm btn-success me-2" onClick={()=>updateReport(r.id,'actioned')}>{t('actioned')}</button><button className="btn btn-sm btn-secondary" onClick={()=>updateReport(r.id,'dismissed')}>{t('dismissed')}</button></article>)}
-      <h2 className="mt-4">{t('staffRoles')}</h2>
-      <form onSubmit={assignStaff} className="row g-2 mb-3">
-        <div className="col-md-5"><input className="form-control" required placeholder={t('mobile')} value={staffMobile} onChange={e=>setStaffMobile(e.target.value)}/></div>
-        <div className="col-md-3"><select className="form-select" value={staffRole} onChange={e=>setStaffRole(e.target.value)}><option value="staff">Staff</option><option value="super_admin">Super Admin</option></select></div>
-        <div className="col-md-4"><button className="btn btn-primary w-100">{t('assignRole')}</button></div>
-      </form>
-      {staff.map(user=><article className="provider-card mb-2" key={user.id}><strong>{user.name}</strong> - {user.role} - {user.mobile}<button className="btn btn-sm btn-danger ms-3" onClick={()=>removeStaff(user.id)}>{t('removeRole')}</button></article>)}
-      <h2 className="mt-4">{t('exports')}</h2>
-      <div className="d-flex flex-wrap gap-2">
-        {['users','providers','requests','contractor_inquiries','reviews'].map(type=><button className="btn btn-outline-primary" key={type} onClick={()=>exportRows(type)}>{type}</button>)}
-      </div>
-      <h2 className="mt-4">{t('auditLogs')}</h2>
-      {auditLogs.length===0?<p>{t('noAuditLogs')}</p>:auditLogs.slice(0,20).map(a=><article className="provider-card mb-2" key={a.id}><p>{a.action} - {a.user_name||t('system')} - {a.created_at}</p></article>)}
-    </Layout>
-  )
+  return <Layout><AdminPanel /></Layout>
 }
 
 function SplashOverlay() {

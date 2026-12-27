@@ -108,3 +108,12 @@
 - [x] Khud-check fixes: purana password reset page code mangta hi nahi tha (flow adhoora tha), OTP/reset mein mobile format (+92 vs 03) mismatch, enumeration, rate limit missing — sab fix; mobile view (390px) tamam pages par overflow nahi
 - [x] Tests: backend 30 passed (150 assertions), frontend lint 0/0, build kamyab, E2E 15/15 asal backend ke sath (eye toggle, header sirf Login, forgot demo code reset + naye password se login samet)
 - [ ] APK yahan Java network permission ki wajah se nahi banta; build-apk.bat repo root mein one-click PC build ke liye hai
+
+## Round 4 — Super Admin panel, username login, panel se password change (2026-12-27)
+- [x] Username login: users.username (unique, nullable) migration, create-super-admin --username option, login mobile/email/username teeno se (username case-insensitive), login label "Mobile / Email / Username" teeno languages, admin login ke baad seedha /admin redirect
+- [x] Naya Super Admin panel /admin: sidebar sections (Overview stats cards + recent activity, Pending Providers approve/reject/changes, All Providers search + activate/deactivate/suspend, Users/Customers search + status, Service Requests status, Reviews hide/show + reports, Contractor Inquiries, Categories CRUD + translations + subcategories + proposals, Staff, Settings free mode + demo OTP warning toggle, Notifications overview, Audit Logs, CSV Export, My Account), mobile responsive, teeno languages labels, section-wise lazy loading (rate limit safe)
+- [x] Panel se password change: current + new + confirm, eye icons, super admin min 12, ghalat current par error, dusre sessions/tokens revoke (current session chalta hai), audit log; endpoint har logged-in user ke liye
+- [x] Server-side permissions: guest 401, customer 403, staff limited (staff management/category delete/super-admin status sirf super admin)
+- [x] Password kabhi code/repo/docs mein nahi; admin password sirf terminal prompt mein khud set hota hai, phir panel se change ho sakta hai
+- [x] Tests: backend 35 passed (204 assertions), frontend lint 0/0, build kamyab, E2E 16/16 asal backend ke sath (username login, panel sections, pending approve, password change + naye password se login samet)
+- [ ] APK yahan Java network permission ki wajah se nahi banta; build-apk.bat repo root mein one-click PC build ke liye hai

@@ -37,6 +37,7 @@ Route::prefix('v1')->group(function () {
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
+        Route::post('/auth/password/change', [AuthController::class, 'changePassword'])->middleware('throttle:10,1');
         Route::delete('/auth/account', [AuthController::class, 'deleteAccount']);
         Route::post('/service-requests', [ServiceRequestController::class, 'store']);
         Route::get('/service-requests', [ServiceRequestController::class, 'index']);
@@ -55,6 +56,16 @@ Route::prefix('v1')->group(function () {
         Route::patch('/contractor-inquiries/{inquiry}/status', [ContractorInquiryController::class, 'transition']);
         Route::get('/admin/dashboard', [AdminController::class, 'dashboard']);
         Route::get('/admin/providers/pending', [AdminController::class, 'pendingProviders']);
+        Route::get('/admin/providers', [AdminController::class, 'providers']);
+        Route::patch('/admin/providers/{provider}/status', [AdminController::class, 'updateProviderStatus']);
+        Route::get('/admin/users', [AdminController::class, 'users']);
+        Route::patch('/admin/users/{user}/status', [AdminController::class, 'updateUserStatus']);
+        Route::get('/admin/service-requests', [AdminController::class, 'serviceRequests']);
+        Route::patch('/admin/service-requests/{serviceRequest}/status', [AdminController::class, 'updateServiceRequestStatus']);
+        Route::get('/admin/reviews', [AdminController::class, 'reviews']);
+        Route::patch('/admin/reviews/{review}/moderation', [AdminController::class, 'moderateReview']);
+        Route::get('/admin/notifications', [AdminController::class, 'notificationsOverview']);
+        Route::delete('/admin/categories/{category}', [AdminController::class, 'deleteCategory']);
         Route::patch('/admin/providers/{provider}', [AdminController::class, 'moderateProvider']);
         Route::get('/admin/categories', [AdminController::class, 'categories']);
         Route::get('/admin/category-proposals', [AdminController::class, 'categoryProposals']);

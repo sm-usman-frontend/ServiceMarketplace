@@ -20,18 +20,27 @@ class AdminController extends Controller
     public function dashboard(Request $request)
     {
         $this->authorizeAdmin($request);
+        $roleCount=fn($role)=>DB::table('role_user')->join('roles','roles.id','=','role_user.role_id')->where('roles.name',$role)->count();
         return response()->json([
             'users'=>DB::table('users')->whereNull('deleted_at')->count(),
+            'customers'=>$roleCount('customer'),
             'pending_providers'=>ProviderProfile::where('application_status','pending_review')->count(),
+            'approved_providers'=>ProviderProfile::where('application_status','approved')->where('is_active',true)->count(),
+            'categories'=>DB::table('categories')->whereNull('deleted_at')->count(),
             'service_requests'=>DB::table('service_requests')->whereNull('deleted_at')->count(),
+            'reviews'=>DB::table('reviews')->whereNull('deleted_at')->count(),
             'contractor_inquiries'=>DB::table('contractor_inquiries')->whereNull('deleted_at')->count(),
             'open_review_reports'=>DB::table('review_reports')->where('status','open')->count(),
+            'notifications'=>DB::table('notifications')->count(),
+            'recent_activity'=>DB::table('audit_logs')->leftJoin('users','users.id','=','audit_logs.user_id')
+                ->select(['audit_logs.action','audit_logs.created_at','users.name as user_name'])
+                ->orderByDesc('audit_logs.created_at')->limit(10)->get(),
         ]);
     }
     public function pendingProviders(Request $request)
     {
         $this->authorizeAdmin($request);
-        return response()->json(['data'=>ProviderProfile::where('application_status','pending_review')->paginate(20)]);
+        return response()->json(['data'=>$this->providerQuery()->where('provider_profiles.application_status','pending_review')->orderByDesc('provider_profiles.created_at')->paginate(20)]);
     }
     public function moderateProvider(Request $request, ProviderProfile $provider)
     {
@@ -59,7 +68,13 @@ class AdminController extends Controller
     public function categories(Request $request)
     {
         $this->authorizeAdmin($request);
-        return response()->json(['data'=>\App\Models\Category::orderBy('sort_order')->get()]);
+        $categories=\App\Models\Category::orderBy('sort_order')->get();
+        $translations=DB::table('category_translations')->whereIn('category_id',$categories->pluck('id'))->get()->groupBy('category_id');
+        return response()->json(['data'=>$categories->map(function($c) use($translations){
+            $item=$c->toArray();
+            $item['translations']=$translations->get($c->id,collect())->mapWithKeys(fn($row)=>[$row->locale=>$row->name]);
+            return $item;
+        })]);
     }
     public function updateCategory(Request $request, \App\Models\Category $category)
     {
@@ -68,8 +83,20 @@ class AdminController extends Controller
             'name'=>['sometimes','string','max:100'],
             'sort_order'=>['sometimes','integer','min:0'],
             'is_active'=>['sometimes','boolean'],
+            'translations'=>['sometimes','array'],
+            'translations.en'=>['nullable','string','max:100'],
+            'translations.ur'=>['nullable','string','max:100'],
+            'translations.roman'=>['nullable','string','max:100'],
         ]);
+        $translations=$data['translations']??null; unset($data['translations']);
         $category->update($data);
+        if(is_array($translations)) {
+            foreach(['en','ur','roman'] as $locale){
+                $name=$translations[$locale]??null;
+                if($name===null||$name==='') DB::table('category_translations')->where('category_id',$category->id)->where('locale',$locale)->delete();
+                else DB::table('category_translations')->updateOrInsert(['category_id'=>$category->id,'locale'=>$locale],['name'=>$name,'updated_at'=>now(),'created_at'=>now()]);
+            }
+        }
         DB::table('audit_logs')->insert([
             'user_id'=>$request->user()->id,'action'=>'category.updated',
             'auditable_type'=>\App\Models\Category::class,'auditable_id'=>$category->id,
@@ -85,7 +112,7 @@ class AdminController extends Controller
             ->leftJoin('role_user','role_user.user_id','=','users.id')
             ->leftJoin('roles','roles.id','=','role_user.role_id')
             ->whereIn('roles.name',['staff','super_admin'])
-            ->select(['users.id','users.name','users.mobile','users.status','roles.name as role'])
+            ->select(['users.id','users.name','users.username','users.email','users.mobile','users.status','roles.name as role'])
             ->orderBy('users.name')->get();
         return response()->json(['data'=>$users]);
     }
@@ -134,7 +161,7 @@ class AdminController extends Controller
             'contact_unlock_fee','lead_fee','commission_percent','subscription_enabled',
             'featured_listings_enabled','premium_profiles_enabled','contractor_project_fee',
             'manual_request_approval','contact_unlock_manual_approval',
-            'payment_mode','paid_gateway_enabled',
+            'payment_mode','paid_gateway_enabled','demo_otp_enabled','free_mode_enabled',
         ];
         $data=$request->validate([
             'contact_unlock_fee'=>['nullable','numeric','min:0'],
@@ -148,6 +175,8 @@ class AdminController extends Controller
             'contact_unlock_manual_approval'=>['nullable','boolean'],
             'payment_mode'=>['nullable','in:free_manual'],
             'paid_gateway_enabled'=>['nullable','boolean'],
+            'demo_otp_enabled'=>['nullable','boolean'],
+            'free_mode_enabled'=>['nullable','boolean'],
         ]);
         foreach ($allowed as $key) {
             if (array_key_exists($key,$data)) {
@@ -377,5 +406,147 @@ class AdminController extends Controller
             'ip_address'=>$request->ip(),'created_at'=>now(),'updated_at'=>now(),
         ]);
         return response()->json(['data'=>['id'=>$proposal,'status'=>$data['status'],'category_id'=>$categoryId]]);
+    }
+
+    private function isSuperAdmin(Request $request): bool
+    {
+        return DB::table('role_user')->join('roles','roles.id','=','role_user.role_id')
+            ->where('role_user.user_id',$request->user()->id)->where('roles.name','super_admin')->exists();
+    }
+    private function audit(Request $request, string $action, $type, $id, $newValues=null): void
+    {
+        DB::table('audit_logs')->insert([
+            'user_id'=>$request->user()->id,'action'=>$action,
+            'auditable_type'=>$type,'auditable_id'=>$id,
+            'new_values'=>$newValues?json_encode($newValues):null,
+            'ip_address'=>$request->ip(),'created_at'=>now(),'updated_at'=>now(),
+        ]);
+    }
+    private function providerQuery()
+    {
+        return DB::table('provider_profiles')
+            ->leftJoin('users','users.id','=','provider_profiles.user_id')
+            ->leftJoin('categories','categories.id','=','provider_profiles.category_id')
+            ->whereNull('provider_profiles.deleted_at')
+            ->select(['provider_profiles.*','users.name as user_name','users.username','users.email','users.mobile','users.status as user_status','categories.name as category_name']);
+    }
+    public function providers(Request $request)
+    {
+        $this->authorizeAdmin($request);
+        $query=$this->providerQuery();
+        if($request->filled('status')) $query->where('provider_profiles.application_status',$request->query('status'));
+        if($request->filled('search')) {
+            $term='%'.$request->query('search').'%';
+            $query->where(fn($q)=>$q->where('provider_profiles.business_name','like',$term)
+                ->orWhere('users.name','like',$term)->orWhere('users.mobile','like',$term)
+                ->orWhere('provider_profiles.city','like',$term)->orWhere('provider_profiles.skills','like',$term));
+        }
+        return response()->json(['data'=>$query->orderByDesc('provider_profiles.created_at')->paginate(30)]);
+    }
+    public function updateProviderStatus(Request $request, ProviderProfile $provider)
+    {
+        $this->authorizeAdmin($request);
+        $data=$request->validate(['action'=>['required','in:activate,deactivate,suspend'],'reason'=>['nullable','string','max:2000']]);
+        if($data['action']==='activate') {
+            abort_unless($provider->application_status==='approved',422,'Only approved providers can be activated');
+            $provider->update(['is_active'=>true]);
+        } else {
+            $provider->update(['is_active'=>false,'admin_reason'=>$data['reason']??$provider->admin_reason]);
+        }
+        $this->audit($request,'provider.'.$data['action'],ProviderProfile::class,$provider->id,['is_active'=>$provider->is_active]);
+        return response()->json(['data'=>$provider]);
+    }
+    public function users(Request $request)
+    {
+        $this->authorizeAdmin($request);
+        $query=DB::table('users')->whereNull('users.deleted_at')
+            ->leftJoin('role_user','role_user.user_id','=','users.id')
+            ->leftJoin('roles','roles.id','=','role_user.role_id')
+            ->select(['users.id','users.name','users.username','users.email','users.mobile','users.status','users.created_at','roles.name as role']);
+        if($request->filled('role')) $query->where('roles.name',$request->query('role'));
+        if($request->filled('search')) {
+            $term='%'.$request->query('search').'%';
+            $query->where(fn($q)=>$q->where('users.name','like',$term)->orWhere('users.mobile','like',$term)
+                ->orWhere('users.email','like',$term)->orWhere('users.username','like',$term));
+        }
+        return response()->json(['data'=>$query->orderByDesc('users.created_at')->paginate(30)]);
+    }
+    public function updateUserStatus(Request $request, int $user)
+    {
+        $this->authorizeAdmin($request);
+        $data=$request->validate(['status'=>['required','in:active,inactive,suspended']]);
+        abort_if($request->user()->id===$user,422,'You cannot change your own account status');
+        $targetIsSuper=DB::table('role_user')->join('roles','roles.id','=','role_user.role_id')
+            ->where('role_user.user_id',$user)->where('roles.name','super_admin')->exists();
+        abort_if($targetIsSuper && !$this->isSuperAdmin($request),403,'Only a super admin can change a super admin account');
+        abort_unless(DB::table('users')->where('id',$user)->exists(),404,'User not found');
+        DB::table('users')->where('id',$user)->update(['status'=>$data['status'],'updated_at'=>now()]);
+        if($data['status']!=='active') DB::table('personal_access_tokens')->where('tokenable_type',\App\Models\User::class)->where('tokenable_id',$user)->delete();
+        $this->audit($request,'user.status.updated',\App\Models\User::class,$user,['status'=>$data['status']]);
+        return response()->json(['data'=>['id'=>$user,'status'=>$data['status']]]);
+    }
+    public function serviceRequests(Request $request)
+    {
+        $this->authorizeAdmin($request);
+        $query=DB::table('service_requests')->whereNull('service_requests.deleted_at')
+            ->leftJoin('users as customers','customers.id','=','service_requests.customer_id')
+            ->leftJoin('users as providers','providers.id','=','service_requests.provider_id')
+            ->select(['service_requests.*','customers.name as customer_name','providers.name as provider_name']);
+        if($request->filled('status')) $query->where('service_requests.status',$request->query('status'));
+        return response()->json(['data'=>$query->orderByDesc('service_requests.created_at')->paginate(30)]);
+    }
+    public function updateServiceRequestStatus(Request $request, int $serviceRequest)
+    {
+        $this->authorizeAdmin($request);
+        $data=$request->validate(['status'=>['required','in:pending,under_review,approved,rejected,contact_unlocked,in_progress,completed,cancelled,disputed']]);
+        abort_unless(DB::table('service_requests')->where('id',$serviceRequest)->exists(),404,'Service request not found');
+        DB::table('service_requests')->where('id',$serviceRequest)->update(['status'=>$data['status'],'updated_at'=>now()]);
+        DB::table('contact_request_status_history')->insert([
+            'service_request_id'=>$serviceRequest,'changed_by'=>$request->user()->id,
+            'status'=>$data['status'],'note'=>'Admin panel','created_at'=>now(),'updated_at'=>now(),
+        ]);
+        $this->audit($request,'service_request.status.updated','service_request',$serviceRequest,['status'=>$data['status']]);
+        return response()->json(['data'=>['id'=>$serviceRequest,'status'=>$data['status']]]);
+    }
+    public function reviews(Request $request)
+    {
+        $this->authorizeAdmin($request);
+        $query=DB::table('reviews')->whereNull('reviews.deleted_at')
+            ->leftJoin('users as customers','customers.id','=','reviews.customer_id')
+            ->leftJoin('users as providers','providers.id','=','reviews.provider_id')
+            ->select(['reviews.*','customers.name as customer_name','providers.name as provider_name']);
+        if($request->filled('status')) $query->where('reviews.moderation_status',$request->query('status'));
+        return response()->json(['data'=>$query->orderByDesc('reviews.created_at')->paginate(30)]);
+    }
+    public function moderateReview(Request $request, int $review)
+    {
+        $this->authorizeAdmin($request);
+        $data=$request->validate(['moderation_status'=>['required','in:pending,approved,rejected']]);
+        abort_unless(DB::table('reviews')->where('id',$review)->exists(),404,'Review not found');
+        DB::table('reviews')->where('id',$review)->update(['moderation_status'=>$data['moderation_status'],'updated_at'=>now()]);
+        $this->audit($request,'review.moderated','review',$review,['moderation_status'=>$data['moderation_status']]);
+        return response()->json(['data'=>['id'=>$review,'moderation_status'=>$data['moderation_status']]]);
+    }
+    public function notificationsOverview(Request $request)
+    {
+        $this->authorizeAdmin($request);
+        $rows=DB::table('notifications')
+            ->leftJoin('users','users.id','=','notifications.notifiable_id')
+            ->select(['notifications.id','notifications.type','notifications.data','notifications.read_at','notifications.created_at','users.name as user_name'])
+            ->orderByDesc('notifications.created_at')->paginate(30);
+        $rows->getCollection()->transform(function($row){ $row->data=json_decode($row->data,true); return $row; });
+        return response()->json(['data'=>$rows,'total'=>DB::table('notifications')->count(),'unread'=>DB::table('notifications')->whereNull('read_at')->count()]);
+    }
+    public function deleteCategory(Request $request, \App\Models\Category $category)
+    {
+        abort_unless($this->isSuperAdmin($request),403,'Super-admin permission required');
+        if(DB::table('provider_profiles')->where('category_id',$category->id)->exists()) {
+            $category->update(['is_active'=>false]);
+            $this->audit($request,'category.disabled.instead.of.delete',\App\Models\Category::class,$category->id);
+            return response()->json(['message'=>'Category has providers, so it was disabled instead of deleted','data'=>$category]);
+        }
+        $category->delete();
+        $this->audit($request,'category.deleted',\App\Models\Category::class,$category->id);
+        return response()->json(['message'=>'Category deleted']);
     }
 }

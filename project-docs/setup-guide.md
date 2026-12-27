@@ -26,10 +26,17 @@ Run interactively and enter the password only at the prompt:
 
 ```powershell
 cd backend
-php artisan service-marketplace:create-super-admin --email=admin@example.com --mobile=03000000000
+php artisan migrate
+php artisan service-marketplace:create-super-admin --username=Admin07 --email=your@email.com --mobile=03xxxxxxxxx
 ```
 
-Use at least 12 characters for the password. Do not place the password in scripts or source control.
+The terminal then asks for the password (typing is hidden) and asks again to confirm.
+Type the password yourself at that prompt only — never in chat, scripts or source control.
+Use at least 12 characters. Afterwards login on the website with the username
+(`Admin07`), email or mobile; a super admin lands directly on `/admin`.
+The password can be changed any time inside the panel: **My Account → Change password**
+(current password + new password; other sessions are signed out automatically).
+If a password was ever shared in chat, change it from the panel right after first login.
 
 ## Commands
 Backend:

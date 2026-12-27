@@ -14,7 +14,7 @@ class CreateSuperAdmin extends Command
      *
      * @var string
      */
-    protected $signature = 'service-marketplace:create-super-admin {--name=Super Admin} {--email=} {--mobile=}';
+    protected $signature = 'service-marketplace:create-super-admin {--name=Super Admin} {--username=} {--email=} {--mobile=}';
 
     /**
      * The console command description.
@@ -31,6 +31,11 @@ class CreateSuperAdmin extends Command
         $name=(string)$this->option('name');
         $email=(string)$this->option('email');
         $mobile=(string)$this->option('mobile');
+        $username=trim((string)$this->option('username'));
+        if($username!=='' && !preg_match('/^[A-Za-z0-9_.-]{3,50}$/',$username)) {
+            $this->error('Username must be 3-50 characters: letters, numbers, dot, dash or underscore.');
+            return self::FAILURE;
+        }
         if($email==='') $email=(string)$this->ask('Admin email');
         if($mobile==='') $mobile=(string)$this->ask('Verified admin mobile');
         $password=$this->secret('Admin password');
@@ -48,12 +53,19 @@ class CreateSuperAdmin extends Command
             $this->error('Run database seeders before creating the administrator.');
             return self::FAILURE;
         }
+        if($username!=='') {
+            $owner=User::whereRaw('LOWER(username) = ?',[mb_strtolower($username)])->first();
+            if($owner && $owner->email!==$email) {
+                $this->error('That username already belongs to another account.');
+                return self::FAILURE;
+            }
+        }
         $user=User::updateOrCreate(
             ['email'=>$email],
-            ['name'=>$name,'mobile'=>$mobile,'password'=>Hash::make($password),'preferred_locale'=>'en','status'=>'active','mobile_verified_at'=>now()]
+            ['name'=>$name,'username'=>$username!==''?$username:null,'mobile'=>$mobile,'password'=>Hash::make($password),'preferred_locale'=>'en','status'=>'active','mobile_verified_at'=>now()]
         );
         DB::table('role_user')->updateOrInsert(['role_id'=>$roleId,'user_id'=>$user->id]);
-        $this->info('Super admin created. No password is stored in logs or source code.');
+        $this->info('Super admin created'.($username!==''?" with username {$username}":'').'. Login with the username, email or mobile. No password is stored in logs or source code.');
         return self::SUCCESS;
     }
 }

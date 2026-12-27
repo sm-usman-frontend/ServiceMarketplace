@@ -125,16 +125,51 @@ class AuthController extends Controller
         $data = $request->validate(['mobile' => ['required','string'], 'password' => ['required','string']]);
         $identifier = trim($data['mobile']);
         $user = User::where('mobile', self::normalizeMobile($identifier))
-            ->orWhere('email', $identifier)->first();
+            ->orWhere('email', $identifier)
+            ->orWhereRaw('LOWER(username) = ?', [mb_strtolower($identifier)])->first();
         if (! $user || ! Hash::check($data['password'], $user->password)) {
             return response()->json(['message' => 'Invalid mobile number or password'], 422);
         }
         if($user->status !== 'active'){
             return response()->json(['message'=>'This account is inactive or suspended'],403);
         }
-        return response()->json(['token' => $user->createToken('web')->plainTextToken, 'user' => $user]);
+        return response()->json(['token' => $user->createToken('web')->plainTextToken, 'user' => $user, 'roles' => self::rolesOf($user->id)]);
     }
-    public function me(Request $request) { return $request->user(); }
+    public static function rolesOf(int $userId): array
+    {
+        return DB::table('role_user')->join('roles','roles.id','=','role_user.role_id')
+            ->where('role_user.user_id',$userId)->pluck('roles.name')->all();
+    }
+    public function me(Request $request)
+    {
+        $user = $request->user();
+        return response()->json(array_merge($user->toArray(), ['roles' => self::rolesOf($user->id)]));
+    }
+    public function changePassword(Request $request)
+    {
+        $user = $request->user();
+        $isSuperAdmin = in_array('super_admin', self::rolesOf($user->id), true);
+        $data = $request->validate([
+            'current_password' => ['required','string'],
+            'password' => ['required','confirmed', Password::min($isSuperAdmin ? 12 : 8)],
+        ]);
+        if (! Hash::check($data['current_password'], $user->password)) {
+            return response()->json(['message' => 'Current password is incorrect', 'errors' => ['current_password' => ['Current password is incorrect']]], 422);
+        }
+        if (Hash::check($data['password'], $user->password)) {
+            return response()->json(['message' => 'New password must be different from the current password', 'errors' => ['password' => ['New password must be different from the current password']]], 422);
+        }
+        $user->update(['password' => Hash::make($data['password'])]);
+        // Dusre sessions/tokens revoke, current session chalta rahe.
+        $currentTokenId = $user->currentAccessToken()?->id;
+        $user->tokens()->when($currentTokenId, fn ($q) => $q->where('id','!=',$currentTokenId))->delete();
+        DB::table('audit_logs')->insert([
+            'user_id'=>$user->id,'action'=>'auth.password.changed',
+            'auditable_type'=>User::class,'auditable_id'=>$user->id,
+            'ip_address'=>$request->ip(),'created_at'=>now(),'updated_at'=>now(),
+        ]);
+        return response()->json(['message' => 'Password changed successfully. Other sessions have been signed out.']);
+    }
     public function logout(Request $request) {
         $request->user()->currentAccessToken()->delete();
         return response()->json(['message' => 'Logged out']);
