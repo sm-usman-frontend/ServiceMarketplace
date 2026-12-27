@@ -127,3 +127,12 @@
 - [x] Panel sidebar mein wazeh Logout button; logout/expire ke baad /admin dobara Admin Login mangta hai
 - [x] Tests: backend 39 passed (305 assertions), frontend lint 0/0, build kamyab, E2E 17/17 asal backend ke sath (guard: guest login screen, ghalat password blocked, sahi Admin07 panel, logout lock, customer denied + switch)
 - [ ] APK yahan Java network permission ki wajah se nahi banta; build-apk.bat repo root mein one-click PC build ke liye hai
+
+## Round 6 — Admin login set karna asaan + verified (2026-12-27)
+- [x] Masla: sahi username/password par bhi admin login nahi ho raha tha; mumkin wajah 12-character minimum par create-super-admin command fail ho gayi aur account bana hi nahi
+- [x] Super admin password minimum 8 characters (create command + panel password change consistent), lamba mazboot password ki hidayat ke sath
+- [x] create-super-admin creation ke baad khud verify karta hai: username se user, Hash::check password match, super_admin role, active status — success par wazeh line "ADMIN LOGIN READY: username Admin07", fail par error; password kabhi print nahi
+- [x] Repo root mein one-click create-admin.bat: migrate --seed + create-super-admin (Admin07, sahi gmail), password user khud prompt mein likhta hai, akhir mein pause + next steps (serve, dev, localhost:5173/admin)
+- [x] Admin login error alag: wrong credentials vs server unreachable (verify kiya)
+- [x] Tests: backend 42 passed (322 assertions, naye Round6 tests: 9-char test password se command + verify line + login, 8 se chhota reject, panel change 9-char accept), frontend lint 0/0, build kamyab, E2E 17/17 asal backend ke sath (command se Admin07 bana kar /admin login samet)
+- [ ] APK yahan Java network permission ki wajah se nahi banta; build-apk.bat repo root mein one-click PC build ke liye hai

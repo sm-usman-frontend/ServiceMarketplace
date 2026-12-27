@@ -60,10 +60,10 @@ class Round4AdminPanelTest extends TestCase
             'current_password' => 'not-the-password',
             'password' => 'BrandNewAdminPass456', 'password_confirmation' => 'BrandNewAdminPass456',
         ])->assertStatus(422);
-        // Super admin ke liye 12 se chhota password reject.
+        // 8 se chhota password reject (Round 6: minimum 8).
         $this->withToken($this->adminToken)->postJson('/api/v1/auth/password/change', [
             'current_password' => 'InitialAdminPass123',
-            'password' => 'Short123', 'password_confirmation' => 'Short123',
+            'password' => 'Short12', 'password_confirmation' => 'Short12',
         ])->assertStatus(422);
         // Sahi change.
         $this->withToken($this->adminToken)->postJson('/api/v1/auth/password/change', [

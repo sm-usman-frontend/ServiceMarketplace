@@ -22,7 +22,9 @@
 Never commit `.env` or credentials.
 
 ## Create initial super admin
-Run interactively and enter the password only at the prompt:
+Easiest: double-click `create-admin.bat` in the project root (Windows). It runs migrations/seeders, then the command below, and pauses so you can read the result.
+
+Or run interactively and enter the password only at the prompt:
 
 ```powershell
 cd backend
@@ -32,7 +34,7 @@ php artisan service-marketplace:create-super-admin --username=Admin07 --email=yo
 
 The terminal then asks for the password (typing is hidden) and asks again to confirm.
 Type the password yourself at that prompt only — never in chat, scripts or source control.
-Use at least 12 characters. Afterwards login on the website with the username
+Use at least 8 characters (a longer, stronger password is recommended). The command verifies the login itself and prints `ADMIN LOGIN READY: username Admin07` when the account is ready. Afterwards login on the website with the username
 (`Admin07`), email or mobile; a super admin lands directly on `/admin`.
 The password can be changed any time inside the panel: **My Account → Change password**
 (current password + new password; other sessions are signed out automatically).

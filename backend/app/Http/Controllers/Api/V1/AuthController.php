@@ -151,7 +151,7 @@ class AuthController extends Controller
         $isSuperAdmin = in_array('super_admin', self::rolesOf($user->id), true);
         $data = $request->validate([
             'current_password' => ['required','string'],
-            'password' => ['required','confirmed', Password::min($isSuperAdmin ? 12 : 8)],
+            'password' => ['required','confirmed', Password::min(8)],
         ]);
         if (! Hash::check($data['current_password'], $user->password)) {
             return response()->json(['message' => 'Current password is incorrect', 'errors' => ['current_password' => ['Current password is incorrect']]], 422);

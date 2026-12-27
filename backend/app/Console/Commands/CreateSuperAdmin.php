@@ -44,8 +44,8 @@ class CreateSuperAdmin extends Command
             $this->error('Passwords do not match.');
             return self::FAILURE;
         }
-        if(strlen($password)<12) {
-            $this->error('Use at least 12 characters for the super-admin password.');
+        if(strlen($password)<8) {
+            $this->error('Use at least 8 characters for the super-admin password. A longer, stronger password is recommended.');
             return self::FAILURE;
         }
         $roleId=DB::table('roles')->where('name','super_admin')->value('id');
@@ -65,7 +65,20 @@ class CreateSuperAdmin extends Command
             ['name'=>$name,'username'=>$username!==''?$username:null,'mobile'=>$mobile,'password'=>Hash::make($password),'preferred_locale'=>'en','status'=>'active','mobile_verified_at'=>now()]
         );
         DB::table('role_user')->updateOrInsert(['role_id'=>$roleId,'user_id'=>$user->id]);
+        // Creation ke baad khud verify: username se dhoondho, password match aur role confirm.
+        $verify = $username !== ''
+            ? User::whereRaw('LOWER(username) = ?', [mb_strtolower($username)])->first()
+            : User::find($user->id);
+        $hasRole = $verify && DB::table('role_user')->where('user_id', $verify->id)->where('role_id', $roleId)->exists();
+        if (!$verify || !Hash::check($password, $verify->password) || !$hasRole || $verify->status !== 'active') {
+            $this->error('ADMIN LOGIN VERIFY FAILED: account bana lekin login verify nahi hua. Dobara command chalao ya error screenshot bhejo.');
+            return self::FAILURE;
+        }
         $this->info('Super admin created'.($username!==''?" with username {$username}":'').'. Login with the username, email or mobile. No password is stored in logs or source code.');
+        if (strlen($password) < 12) {
+            $this->warn('Note: password 12 characters se chhota hai. Panel se baad mein lamba, mazboot password rakhna behtar hai.');
+        }
+        $this->info('ADMIN LOGIN READY: username '.($username !== '' ? $username : $email));
         return self::SUCCESS;
     }
 }

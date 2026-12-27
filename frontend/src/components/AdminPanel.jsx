@@ -341,8 +341,8 @@ export default function AdminPanel({ onLogout }) {
             {me && <p>{me.name}{me.username ? ` · @${me.username}` : ''} · {me.mobile} · {(me.roles || []).join(', ')}</p>}
             <div className="row g-3">
               <div className="col-12"><EyePassword id="currentPassword" label={t('currentPassword')} value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} /></div>
-              <div className="col-md-6"><EyePassword id="newPassword" label={t('newPassword')} autoComplete="new-password" minLength="12" value={pw.password} onChange={(e) => setPw({ ...pw, password: e.target.value })} /><small>{t('passwordMin12')}</small></div>
-              <div className="col-md-6"><EyePassword id="confirmNewPassword" label={t('confirmPassword')} autoComplete="new-password" minLength="12" value={pw.password_confirmation} onChange={(e) => setPw({ ...pw, password_confirmation: e.target.value })} /></div>
+              <div className="col-md-6"><EyePassword id="newPassword" label={t('newPassword')} autoComplete="new-password" minLength="8" value={pw.password} onChange={(e) => setPw({ ...pw, password: e.target.value })} /><small>{t('passwordMin12')}</small></div>
+              <div className="col-md-6"><EyePassword id="confirmNewPassword" label={t('confirmPassword')} autoComplete="new-password" minLength="8" value={pw.password_confirmation} onChange={(e) => setPw({ ...pw, password_confirmation: e.target.value })} /></div>
               <div className="col-12"><button className="btn btn-primary" type="submit">{t('changePassword')}</button></div>
             </div>
           </form>
