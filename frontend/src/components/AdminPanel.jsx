@@ -30,7 +30,7 @@ function EyePassword({ id, label, value, onChange, autoComplete = 'current-passw
 
 const rowsOf = (data) => data?.data?.data || data?.data || []
 
-export default function AdminPanel() {
+export default function AdminPanel({ onLogout }) {
   const { t } = useTranslation()
   const [section, setSection] = useState('overview')
   const [error, setError] = useState('')
@@ -159,6 +159,11 @@ export default function AdminPanel() {
               {key === 'pending' && stats?.pending_providers > 0 && <span className="badge text-bg-warning ms-auto">{stats.pending_providers}</span>}
             </button>
           ))}
+          {onLogout && (
+            <button type="button" className="admin-logout" onClick={onLogout}>
+              <span aria-hidden="true">🚪</span> {t('logout')}
+            </button>
+          )}
         </nav>
       </aside>
       <section className="admin-main">

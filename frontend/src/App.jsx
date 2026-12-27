@@ -1181,8 +1181,113 @@ function AccountDeletionPage() {
   }
   return <Layout><div className="form-card"><h1>{t('accountDeletion')}</h1>{message&&<div className="alert alert-warning">{message}</div>}<form onSubmit={requestDeletion}><label className="form-label">{t('typeDelete')}</label><input className="form-control mb-3" value={confirmation} onChange={e=>setConfirmation(e.target.value)} required/><button className="btn btn-danger">{t('requestDeletion')}</button></form></div></Layout>
 }
+function AdminLoginScreen({ onAdminLogin }) {
+  const { t } = useTranslation()
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async (event) => {
+    event.preventDefault()
+    setBusy(true); setMessage('')
+    try {
+      const response = await api.post('/auth/login', { mobile: username.trim(), password })
+      const roles = response.data.roles || []
+      if (!roles.includes('super_admin') && !roles.includes('staff')) {
+        // Customer/provider credentials se panel kabhi nahi khulega, aur
+        // woh token bhi save nahi karte taake switch saaf rahe.
+        clearAuthToken()
+        setMessage(t('adminNotAdminAccount'))
+        return
+      }
+      setAuthToken(response.data.token)
+      onAdminLogin()
+    } catch (error) {
+      clearAuthToken()
+      setMessage(error.response ? t('adminWrongCredentials') : t('serverUnreachable'))
+    } finally { setBusy(false) }
+  }
+  return (
+    <div className="admin-login-page">
+      <div className="admin-login-orb admin-login-orb-a" aria-hidden="true" />
+      <div className="admin-login-orb admin-login-orb-b" aria-hidden="true" />
+      <div className="admin-login-card">
+        <div className="admin-login-lang"><LanguageSelector /></div>
+        <img className="admin-login-logo" src={LOGO_SRC} alt="" />
+        <div className="admin-login-shield" aria-hidden="true">🛡️</div>
+        <h1>{t('adminLoginTitle')}</h1>
+        <p className="admin-login-subtitle">{t('adminLoginSubtitle')}</p>
+        {message && <div className="alert alert-danger" role="alert">{message}</div>}
+        <form onSubmit={submit} className="admin-login-form">
+          <div>
+            <label className="form-label" htmlFor="adminUsername">{t('username')}</label>
+            <input id="adminUsername" type="text" autoComplete="username" className="form-control"
+              required value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Admin07" />
+          </div>
+          <PasswordInput id="adminPassword" label={t('password')} autoComplete="current-password"
+            value={password} onChange={(e) => setPassword(e.target.value)} />
+          <button className="btn btn-primary w-100 admin-login-btn" type="submit" disabled={busy}>
+            {busy ? t('adminChecking') : t('login')}
+          </button>
+        </form>
+        <NavLink className="admin-login-home" to="/">{t('backToHome')}</NavLink>
+      </div>
+    </div>
+  )
+}
+
 function AdminPage() {
-  return <Layout><AdminPanel /></Layout>
+  const { t } = useTranslation()
+  // checking | guest | denied | admin — panel sirf 'admin' par render hota hai,
+  // is liye baghair login sidebar/stats/data ka flash bhi nahi aata.
+  const [state, setState] = useState(() => (getAuthToken() ? 'checking' : 'guest'))
+  useEffect(() => {
+    if (!getAuthToken()) return undefined
+    let cancelled = false
+    api.get('/auth/me')
+      .then((response) => {
+        if (cancelled) return
+        const roles = response.data.roles || []
+        setState(roles.includes('super_admin') || roles.includes('staff') ? 'admin' : 'denied')
+      })
+      .catch(() => { if (!cancelled) { clearAuthToken(); setState('guest') } })
+    return () => { cancelled = true }
+  }, [])
+  const logout = async () => {
+    try { await api.post('/auth/logout') } catch { /* token cleared below regardless */ }
+    clearAuthToken()
+    setState('guest')
+  }
+  if (state === 'checking') {
+    return (
+      <div className="admin-login-page">
+        <div className="admin-login-card admin-checking" role="status">
+          <img className="admin-login-logo" src={LOGO_SRC} alt="" />
+          <div className="spinner-border text-primary" aria-hidden="true" />
+          <p>{t('adminChecking')}</p>
+        </div>
+      </div>
+    )
+  }
+  if (state === 'guest') return <AdminLoginScreen onAdminLogin={() => setState('admin')} />
+  if (state === 'denied') {
+    return (
+      <div className="admin-login-page">
+        <div className="admin-login-orb admin-login-orb-a" aria-hidden="true" />
+        <div className="admin-login-orb admin-login-orb-b" aria-hidden="true" />
+        <div className="admin-login-card">
+          <div className="admin-login-lang"><LanguageSelector /></div>
+          <img className="admin-login-logo" src={LOGO_SRC} alt="" />
+          <div className="admin-login-shield" aria-hidden="true">🔒</div>
+          <h1>{t('adminAccessDenied')}</h1>
+          <p className="admin-login-subtitle">{t('adminAccessDeniedText')}</p>
+          <button type="button" className="btn btn-primary w-100 admin-login-btn" onClick={logout}>{t('adminSwitchAccount')}</button>
+          <NavLink className="admin-login-home" to="/">{t('backToHome')}</NavLink>
+        </div>
+      </div>
+    )
+  }
+  return <Layout><AdminPanel onLogout={logout} /></Layout>
 }
 
 function SplashOverlay() {

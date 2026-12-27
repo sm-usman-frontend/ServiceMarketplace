@@ -240,3 +240,47 @@ test('super admin logs in with username, panel sections, approve provider, chang
   await page.getByRole('button', { name: 'Change password' }).click()
   await expect(page.getByText(/Password changed/)).toBeVisible()
 })
+
+test('admin route guard: login screen first, wrong password blocked, customer denied, logout locks again', async ({ page, request }) => {
+  const username = process.env.E2E_ADMIN_USERNAME || 'Admin07'
+  const password = process.env.E2E_ADMIN_PASSWORD || 'E2EAdminPass123'
+  // 1) Baghair login /admin: sirf Admin Login screen, panel ka koi hissa nahi.
+  await page.goto('/admin')
+  await expect(page.getByRole('heading', { name: 'Admin Login' })).toBeVisible()
+  await expect(page.getByLabel('Username')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Overview/ })).toHaveCount(0)
+  await expect(page.getByText('Total users')).toHaveCount(0)
+  await expect(page.getByText('Super Admin Panel')).toHaveCount(0)
+  // 2) Ghalat password: error, panel nahi khulta.
+  await page.getByLabel('Username').fill(username)
+  await page.getByLabel('Password', { exact: true }).fill('WrongAdminPass999')
+  await page.locator('form').getByRole('button', { name: 'Login', exact: true }).click()
+  await expect(page.getByText(/Wrong username or password/)).toBeVisible()
+  await expect(page.getByRole('button', { name: /Overview/ })).toHaveCount(0)
+  // 3) Sahi Super Admin credentials: panel khulta hai.
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.locator('form').getByRole('button', { name: 'Login', exact: true }).click()
+  await expect(page.getByRole('button', { name: /Overview/ })).toBeVisible()
+  await expect(page.getByText('Total users')).toBeVisible()
+  // 4) Panel se logout: /admin dobara login screen mangta hai.
+  await page.locator('.admin-sidebar').getByRole('button', { name: /Logout/ }).click()
+  await expect(page.getByRole('heading', { name: 'Admin Login' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Overview/ })).toHaveCount(0)
+  // 5) Customer login ke sath /admin: access denied, panel data nahi.
+  const mobile = `0304${String(Date.now()).slice(-7)}`
+  const registered = await request.post('http://127.0.0.1:8000/api/v1/auth/register', {
+    data: {
+      name: 'Guard Test Customer', mobile, password: 'StrongPassword123',
+      password_confirmation: 'StrongPassword123', role: 'customer', city: 'Lahore', consent: true,
+    },
+  })
+  expect(registered.ok()).toBeTruthy()
+  await page.evaluate((token) => localStorage.setItem('token', token), (await registered.json()).token)
+  await page.goto('/admin')
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Overview/ })).toHaveCount(0)
+  await expect(page.getByText('Total users')).toHaveCount(0)
+  // Switch account: logout karke admin login screen wapas.
+  await page.getByRole('button', { name: /Logout and switch account/ }).click()
+  await expect(page.getByRole('heading', { name: 'Admin Login' })).toBeVisible()
+})

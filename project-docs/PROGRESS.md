@@ -117,3 +117,13 @@
 - [x] Password kabhi code/repo/docs mein nahi; admin password sirf terminal prompt mein khud set hota hai, phir panel se change ho sakta hai
 - [x] Tests: backend 35 passed (204 assertions), frontend lint 0/0, build kamyab, E2E 16/16 asal backend ke sath (username login, panel sections, pending approve, password change + naye password se login samet)
 - [ ] APK yahan Java network permission ki wajah se nahi banta; build-apk.bat repo root mein one-click PC build ke liye hai
+
+## Round 5 — Admin route guard + dedicated Admin Login (2026-12-27)
+- [x] Masla: /admin baghair login panel ka shell (sidebar/sections) dikha deta tha; data backend par band tha (guest 401, customer 403) lekin shell dikhna hi ghalat tha
+- [x] /admin guard: auth check ke doran loading screen (panel flash nahi), guest ko sirf dedicated Admin Login screen (username + password eye icon, gradient background, logo, language selector, mobile responsive, teeno languages), sahi super_admin/staff par hi panel
+- [x] Ghalat password par wazeh error, panel nahi khulta; customer/provider credentials admin login par reject aur token save nahi hota
+- [x] Customer/provider logged in ho to /admin par Access Denied screen + logout/switch account, panel data bilkul nahi
+- [x] Backend EnsureAdminAccess middleware tamam 31 admin endpoints par (binding se pehle): guest hamesha 401, customer/provider hamesha 403; API guest ko baghair JSON header ke bhi saaf 401 (pehle login-route redirect se 500 aata tha, fix)
+- [x] Panel sidebar mein wazeh Logout button; logout/expire ke baad /admin dobara Admin Login mangta hai
+- [x] Tests: backend 39 passed (305 assertions), frontend lint 0/0, build kamyab, E2E 17/17 asal backend ke sath (guard: guest login screen, ghalat password blocked, sahi Admin07 panel, logout lock, customer denied + switch)
+- [ ] APK yahan Java network permission ki wajah se nahi banta; build-apk.bat repo root mein one-click PC build ke liye hai
