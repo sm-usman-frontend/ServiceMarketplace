@@ -1,0 +1,144 @@
+<?php
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\V1\{AdminController, AuthController, CategoryController, ContractorInquiryController, HealthController, OtpController, ProviderController, ReviewController, ServiceRequestController};
+use Illuminate\Support\Facades\DB;
+
+Route::prefix('v1')->group(function () {
+    Route::get('/health', [HealthController::class, 'index']);
+    Route::get('/categories', [CategoryController::class, 'index']);
+    Route::get('/subcategories', function (Request $request) {
+        $query=DB::table('subcategories')
+            ->leftJoin('subcategory_translations',function($join) use($request){
+                $join->on('subcategories.id','=','subcategory_translations.subcategory_id')
+                    ->where('subcategory_translations.locale',in_array($request->query('locale'),['en','ur','roman'])?$request->query('locale'):'en');
+            })
+            ->where('subcategories.is_active',true)
+            ->select(['subcategories.id','subcategories.category_id','subcategories.slug','subcategory_translations.name as translated_name','subcategories.name']);
+        if($request->filled('category_id')) $query->where('subcategories.category_id',$request->integer('category_id'));
+        return response()->json(['data'=>$query->get()->map(fn($item)=>[
+            'id'=>$item->id,'category_id'=>$item->category_id,'slug'=>$item->slug,'name'=>$item->translated_name ?: $item->name,
+        ])]);
+    });
+    Route::get('/providers', [ProviderController::class, 'index']);
+    Route::get('/providers/{provider}', [ProviderController::class, 'show']);
+    Route::post('/auth/register', [AuthController::class, 'register']);
+    Route::post('/auth/login', [AuthController::class, 'login']);
+    Route::post('/auth/password/reset', [AuthController::class, 'resetPassword']);
+    Route::post('/auth/provider/activate', [AuthController::class, 'activateProvider']);
+    Route::post('/otp/send', [OtpController::class, 'send']);
+    Route::post('/otp/verify', [OtpController::class, 'verify']);
+    Route::post('/contractor-inquiries', [ContractorInquiryController::class, 'store']);
+
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::get('/auth/me', [AuthController::class, 'me']);
+        Route::post('/auth/logout', [AuthController::class, 'logout']);
+        Route::delete('/auth/account', [AuthController::class, 'deleteAccount']);
+        Route::post('/service-requests', [ServiceRequestController::class, 'store']);
+        Route::get('/service-requests', [ServiceRequestController::class, 'index']);
+        Route::patch('/service-requests/{serviceRequest}', [ServiceRequestController::class, 'transition']);
+        Route::post('/providers/apply', [ProviderController::class, 'apply']);
+        Route::post('/providers/category-proposals', [ProviderController::class, 'proposeCategory']);
+        Route::get('/providers/me', [ProviderController::class, 'mine']);
+        Route::patch('/providers/me', [ProviderController::class, 'updateMine']);
+        Route::get('/providers/me/domain', [ProviderController::class, 'domain']);
+        Route::put('/providers/me/domain', [ProviderController::class, 'updateDomain']);
+        Route::post('/reviews', [ReviewController::class, 'store']);
+        Route::get('/reviews/mine', [ReviewController::class, 'mine']);
+        Route::post('/reviews/{review}/report', [ReviewController::class, 'report']);
+        Route::patch('/reviews/{review}/respond', [ReviewController::class, 'respond']);
+        Route::patch('/reviews/{review}/moderate', [ReviewController::class, 'moderate']);
+        Route::patch('/contractor-inquiries/{inquiry}/status', [ContractorInquiryController::class, 'transition']);
+        Route::get('/admin/dashboard', [AdminController::class, 'dashboard']);
+        Route::get('/admin/providers/pending', [AdminController::class, 'pendingProviders']);
+        Route::patch('/admin/providers/{provider}', [AdminController::class, 'moderateProvider']);
+        Route::get('/admin/categories', [AdminController::class, 'categories']);
+        Route::get('/admin/category-proposals', [AdminController::class, 'categoryProposals']);
+        Route::patch('/admin/category-proposals/{proposal}', [AdminController::class, 'moderateCategoryProposal']);
+        Route::patch('/admin/categories/{category}', [AdminController::class, 'updateCategory']);
+        Route::get('/admin/settings', [AdminController::class, 'settings']);
+        Route::put('/admin/settings', [AdminController::class, 'updateSettings']);
+        Route::get('/admin/review-reports', [AdminController::class, 'reviewReports']);
+        Route::patch('/admin/review-reports/{report}', [AdminController::class, 'updateReviewReport']);
+        Route::get('/admin/audit-logs', [AdminController::class, 'auditLogs']);
+        Route::get('/admin/contractor-inquiries', [AdminController::class, 'contractorInquiries']);
+        Route::get('/admin/export', [AdminController::class, 'export']);
+        Route::post('/admin/categories', [AdminController::class, 'createCategory']);
+        Route::get('/admin/subcategories', [AdminController::class, 'subcategories']);
+        Route::post('/admin/subcategories', [AdminController::class, 'createSubcategory']);
+        Route::patch('/admin/subcategories/{subcategory}', [AdminController::class, 'updateSubcategory']);
+        Route::get('/admin/staff', [AdminController::class, 'staff']);
+        Route::post('/admin/staff', [AdminController::class, 'assignStaff']);
+        Route::delete('/admin/staff/{staff}', [AdminController::class, 'removeStaff']);
+        Route::get('/notifications', function (Request $request) {
+            return response()->json(['data'=>DB::table('notifications')
+                ->where('notifiable_type',\App\Models\User::class)
+                ->where('notifiable_id',$request->user()->id)
+                ->latest()->paginate(20)]);
+        });
+        Route::patch('/notifications/{notification}/read', function (Request $request, string $notification) {
+            DB::table('notifications')->where('id',$notification)
+                ->where('notifiable_type',\App\Models\User::class)
+                ->where('notifiable_id',$request->user()->id)
+                ->update(['read_at'=>now(),'updated_at'=>now()]);
+            return response()->json(['message'=>'Notification marked read']);
+        });
+        Route::post('/media', function (Request $request) {
+            $data=$request->validate([
+                'file'=>['required','file','mimes:jpg,jpeg,png,pdf','max:5120'],
+                'collection'=>['nullable','in:profile,portfolio,documents,service'],
+            ]);
+            $collection=$data['collection']??'documents';
+            $path=$request->file('file')->store("private/$collection/".$request->user()->id,'local');
+            $id=DB::table('media')->insertGetId([
+                'user_id'=>$request->user()->id,'disk'=>'local','path'=>$path,
+                'mime_type'=>$request->file('file')->getMimeType(),'size'=>$request->file('file')->getSize(),
+                'collection'=>$collection,'is_public'=>false,'created_at'=>now(),'updated_at'=>now(),
+            ]);
+            return response()->json(['data'=>['id'=>$id,'collection'=>$collection,'mime_type'=>$request->file('file')->getMimeType()]],201);
+        });
+        Route::get('/media/{media}', function (Request $request, int $media) {
+            $record=DB::table('media')->where('id',$media)->first();
+            abort_unless($record,404,'Media not found');
+            $isAdmin=DB::table('role_user')->join('roles','roles.id','=','role_user.role_id')
+                ->where('role_user.user_id',$request->user()->id)->whereIn('roles.name',['super_admin','staff'])->exists();
+            abort_unless($record->user_id === $request->user()->id || $isAdmin,403,'Not authorized to access this private file');
+            abort_unless(\Illuminate\Support\Facades\Storage::disk('local')->exists($record->path),404,'File missing');
+            return \Illuminate\Support\Facades\Storage::disk('local')->download($record->path);
+        });
+        Route::post('/providers/me/documents', function (Request $request) {
+            $profile=DB::table('provider_profiles')->where('user_id',$request->user()->id)->first();
+            abort_unless($profile,404,'Provider application not found');
+            $data=$request->validate([
+                'title'=>['required','string','max:150'],
+                'document'=>['required','file','mimes:jpg,jpeg,png,pdf','max:5120'],
+            ]);
+            $path=$request->file('document')->store('private/provider-documents/'.$profile->id,'local');
+            $id=DB::table('provider_documents')->insertGetId([
+                'provider_profile_id'=>$profile->id,'title'=>$data['title'],'path'=>$path,
+                'mime_type'=>$request->file('document')->getMimeType(),'status'=>'pending',
+                'created_at'=>now(),'updated_at'=>now(),
+            ]);
+            return response()->json(['data'=>['id'=>$id,'title'=>$data['title'],'status'=>'pending']],201);
+        });
+        Route::get('/notification-preferences', function (Request $request) {
+            $prefs=DB::table('notification_preferences')->where('user_id',$request->user()->id)->first();
+            return response()->json(['data'=>$prefs]);
+        });
+        Route::put('/notification-preferences', function (Request $request) {
+            $data=$request->validate([
+                'in_app'=>['boolean'],'email'=>['boolean'],'sms'=>['boolean'],'locale'=>['in:en,ur,roman'],
+            ]);
+            DB::table('notification_preferences')->updateOrInsert(
+                ['user_id'=>$request->user()->id],
+                [...$data,'user_id'=>$request->user()->id,'updated_at'=>now(),'created_at'=>now()]
+            );
+            return response()->json(['message'=>'Preferences saved']);
+        });
+    });
+});
+
+Route::get('/user', function (Request $request) {
+    return $request->user();
+})->middleware('auth:sanctum');

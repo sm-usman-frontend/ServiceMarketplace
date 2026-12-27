@@ -1,0 +1,11 @@
+{
+  "name": "ServiceMarketplace",
+  "short_name": "ServiceMarketplace",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f8fb",
+  "theme_color": "#18304f",
+  "icons": [
+    {"src":"/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}
+  ]
+}

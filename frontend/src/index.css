@@ -1,0 +1,5 @@
+:root { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: #18304f; background: #f4f7fb; }
+html,body,#root { width:100%; max-width:100%; overflow-x:hidden; }
+body { margin:0; min-width:320px; min-height:100vh; overscroll-behavior-x:none; }
+button, input, select { font: inherit; }
+*:focus-visible { outline: 3px solid #75b8ff; outline-offset: 2px; }

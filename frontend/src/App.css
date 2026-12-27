@@ -1,0 +1,47 @@
+.app-shell { min-height: 100vh; background: #f4f7fb; overflow-x: hidden; }
+.topbar { height: 72px; background: rgba(255,255,255,.96); backdrop-filter: blur(14px); border-bottom: 1px solid #e8edf5; }
+.topbar-inner { height: 72px; display:flex; align-items:center; justify-content:space-between; gap:1rem; }
+.brand { display:flex; align-items:center; gap:.65rem; color:#13233a; font-weight:800; text-decoration:none; }
+.brand-mark { width:38px; height:38px; border-radius:12px; display:grid; place-items:center; background:linear-gradient(135deg,#315eff,#7c3aed); color:#fff; box-shadow:0 8px 20px rgba(49,94,255,.24); }
+.desktop-nav { display:flex; align-items:center; gap:.35rem; }
+.desktop-nav a,.desktop-nav button { padding:.65rem .75rem; border-radius:10px; color:#4b5d73; font-weight:700; text-decoration:none; border:0; background:transparent; white-space:nowrap; }
+.desktop-nav a.active { background:#eef3ff; color:#315eff; }
+.language-select { width:auto; max-width:92px; border-radius:10px; font-size:.82rem; }
+.page-content { width:min(1120px, calc(100% - 32px)); margin:0 auto; padding:28px 0 96px; }
+.hero { border-radius:24px; background:linear-gradient(125deg,#152a52 0%,#315eff 55%,#7c3aed 100%); color:#fff; padding:44px; margin-bottom:22px; box-shadow:0 18px 50px rgba(30,65,140,.18); }
+.hero h1 { max-width:700px; font-size:clamp(2rem,5vw,3.4rem); line-height:1.05; margin:0 0 12px; letter-spacing:-.04em; }
+.hero p { max-width:640px; color:#dce7ff; font-size:1.05rem; }
+.search-panel { background:#fff; padding:16px; border-radius:18px; box-shadow:0 14px 36px rgba(26,45,78,.12); border:1px solid rgba(255,255,255,.7); }
+.provider-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); gap:16px; margin-top:18px; }
+.provider-card { background:#fff; border:1px solid #e7ecf4; border-radius:16px; padding:18px; box-shadow:0 7px 20px rgba(35,55,85,.05); min-width:0; }
+.provider-card h2 { font-size:1.1rem; }
+.provider-card p { overflow-wrap:anywhere; }
+.office-box { margin-top:2rem; padding:1.5rem; border-radius:16px; border:1px dashed #aab6c7; background:#fff; }
+.form-card { max-width:900px; margin:0 auto; background:#fff; border-radius:18px; padding:24px; box-shadow:0 12px 34px rgba(21,40,76,.08); border:1px solid #edf1f7; }
+.form-card h1,.form-card h2 { letter-spacing:-.02em; }
+.form-control,.form-select { min-height:46px; border-radius:11px; border-color:#dfe6f0; }
+.btn { min-height:42px; border-radius:11px; font-weight:700; }
+.btn-primary { border:0; background:#315eff; box-shadow:0 8px 18px rgba(49,94,255,.18); }
+.bottom-nav { display:none; }
+.mobile-language { display:block; margin-left:auto; }
+.status-chip { display:inline-flex; border-radius:999px; padding:.35rem .7rem; background:#eef3ff; color:#315eff; font-size:.78rem; font-weight:800; }
+.app-splash { position:fixed; z-index:5000; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; background:linear-gradient(145deg,#152a52,#315eff 65%,#7c3aed); color:#fff; text-align:center; }
+.app-splash-mark { width:92px; height:92px; border-radius:28px; display:grid; place-items:center; background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.28); font-size:1.8rem; font-weight:900; box-shadow:0 24px 60px rgba(12,28,70,.25); }
+.app-splash strong { margin-top:8px; font-size:1.35rem; }
+.app-splash span { color:#dce7ff; }
+
+@media (max-width: 900px) {
+  .desktop-nav { display:none; }
+  .mobile-language { display:block; }
+  .topbar,.topbar-inner { height:64px; }
+  .page-content { width:min(100% - 24px,1120px); padding:16px 0 94px; }
+  .hero { padding:28px 20px; border-radius:18px; }
+  .hero h1 { font-size:2.15rem; }
+  .hero p { font-size:.95rem; }
+  .search-panel { margin-top:-4px; }
+  .bottom-nav { position:fixed; z-index:1000; bottom:0; left:0; right:0; height:72px; display:grid; grid-template-columns:repeat(4,1fr); background:rgba(255,255,255,.98); border-top:1px solid #e5ebf3; padding:7px 8px env(safe-area-inset-bottom); box-shadow:0 -8px 28px rgba(22,40,70,.08); }
+  .bottom-nav a { min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; color:#718096; text-decoration:none; font-size:.68rem; font-weight:800; }
+  .bottom-nav a.active { color:#315eff; }
+  .bottom-nav .nav-icon { font-size:1.05rem; line-height:1; }
+  .form-card { padding:18px; }
+}

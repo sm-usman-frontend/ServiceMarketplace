@@ -1,0 +1,80 @@
+# Development Progress
+
+- [x] Environment and toolchain inspection
+- [x] Laravel backend scaffold
+- [x] React/Vite frontend scaffold
+- [x] MariaDB database and migration foundation
+- [x] Sanctum API authentication
+- [x] Roles and category seeders
+- [x] Health, category, provider, auth, and service-request API foundations
+- [x] Trilingual React shell with RTL support
+- [x] API connectivity and frontend production build
+- [x] Provider application/admin moderation API
+- [x] Demo OTP send/verify API with expiry and attempt limits
+- [x] Admin dashboard API and frontend view
+- [x] Reviews eligibility/moderation API
+- [x] Contractor inquiry UI and API
+- [x] Office Coming Soon page
+- [x] PWA manifest, offline fallback and service worker
+- [x] Provider skills, service areas, availability and documents schema
+- [x] Subcategory translation API
+- [x] Review provider response and moderation APIs
+- [x] Contractor inquiry status/assignment API
+- [x] Provider moderation UI with action controls
+- [x] Production activation/password-reset email/SMS adapter configuration interfaces
+- [x] Local adapter delivery logging
+- [x] Admin contractor status controls
+- [x] Admin CSV export controls
+- [x] Admin category and audit surfaces
+- [x] Email/SMS adapter interfaces with disabled local-log implementations
+- [x] Notification delivery log schema
+- [x] Authorized private media downloads
+- [x] Private provider document upload
+- [x] Contact unlock privacy policy
+- [x] Public provider private-field privacy test
+- [x] Provider category/subcategory proposal workflow
+- [x] Provider activation endpoint and UI
+- [x] Secure super-admin creation command
+- [x] Provider skills/domain dashboard UI
+- [x] Provider review response dashboard UI
+- [x] Service request consent audit
+- [x] Production environment example
+- [x] Security response headers
+- [x] Deployment backup and retention guide
+- [x] Password reset UI
+- [x] Private media upload UI
+- [x] Account deletion UI
+- [x] Service request submission UI
+- [x] Provider profile edit UI
+- [x] Provider/customer status transition controls
+- [x] Admin settings and review report UI
+- [x] Core Playwright browser suite
+- [x] Password reset with verified demo OTP
+- [x] API rate limiting
+- [x] Free-first platform settings with disabled fees
+- [x] Review report moderation API
+- [x] SEO and localized title metadata foundation
+- [x] Login/register session UI
+- [x] Admin pending-provider moderation UI
+- [x] Service request status transition API
+- [x] In-app notifications and read state
+- [x] Notification preferences
+- [x] Private validated media uploads
+- [x] Account deletion request workflow
+- [x] Playwright browser tests
+- [x] Subcategory create/edit/translation admin UI
+- [x] Provider languages, location, experience, radius and skills application fields
+- [x] Provider latitude/longitude profile controls
+- [x] GPS coordinate and radius provider search
+- [x] Customer review submission for completed requests
+- [x] Staff and super-admin role assignment UI/API
+- [x] Contractor status and assignment API controls
+- [x] Account deletion execution and personal-data anonymization
+- [x] Sitemap hreflang alternate-language links
+- [x] Paid-gateway-free secure manual unlock mode
+- [x] Default zero-fee payment settings
+- [x] Paid gateway disabled-by-default guard
+- [x] Capacitor Android native project scaffold
+- [x] Android debug APK build verification
+- [x] Capacitor iOS native project scaffold
+- [x] Android/iOS application name and bundle identifiers configured

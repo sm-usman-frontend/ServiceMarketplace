@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ServiceMarketplace</string>
+    <string name="title_activity_main">ServiceMarketplace</string>
+    <string name="package_name">com.servicemarketplace.app</string>
+    <string name="custom_url_scheme">com.servicemarketplace.app</string>
+</resources>
