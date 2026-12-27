@@ -2,7 +2,7 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\V1\{AdminController, AdminSetupController, AuthController, CategoryController, ContractorInquiryController, HealthController, OtpController, ProviderController, ReviewController, ServiceRequestController};
+use App\Http\Controllers\Api\V1\{AdminController, AdminSetupController, AuthController, CategoryController, ContractorInquiryController, DashboardController, HealthController, OtpController, ProviderController, ReviewController, ServiceRequestController};
 use Illuminate\Support\Facades\DB;
 
 Route::prefix('v1')->group(function () {
@@ -49,6 +49,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/providers/category-proposals', [ProviderController::class, 'proposeCategory']);
         Route::get('/providers/me', [ProviderController::class, 'mine']);
         Route::patch('/providers/me', [ProviderController::class, 'updateMine']);
+        Route::get('/me/dashboard', [DashboardController::class, 'me']);
+        Route::post('/providers/me/photo', [DashboardController::class, 'uploadPhoto']);
         Route::get('/providers/me/domain', [ProviderController::class, 'domain']);
         Route::put('/providers/me/domain', [ProviderController::class, 'updateDomain']);
         Route::post('/reviews', [ReviewController::class, 'store']);

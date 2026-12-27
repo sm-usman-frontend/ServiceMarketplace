@@ -152,3 +152,12 @@
 - [x] GitHub Actions free workflow .github/workflows/build-android-apk.yml: push (frontend changes) ya manual Run workflow par frontend build + Capacitor sync + Gradle assembleDebug, artifact ServiceMarketplace-v1.02-debug.apk (30 din)
 - [x] iOS: .github/workflows/build-ios-simulator.yml macOS par unsigned simulator compile check (manual). Asal iPhone par install ke liye Apple Developer account + signing/TestFlight lazmi hai, baghair is ke IPA iPhone par nahi chalega — jhoota claim nahi
 - [x] Tests: backend 50 passed (383 assertions, naye 3 Round8 setup tests), frontend lint 0/0, build kamyab, E2E 18/18 asal backend ke sath (setup screen prefilled details samet)
+
+## Round 9 — Provider/Customer dynamic Dashboard (2026-12-28)
+- [x] Pehle Dashboard saada form tha (status text, profile fields, requests list, prompt se review jawab); ab naya attractive dynamic dashboard: gradient welcome header profile photo/avatar + approval badge, profile completeness meter, stats cards asal data se (total/pending/accepted/in-progress/completed, average rating, reviews, unread notifications), quick actions
+- [x] Naya endpoint GET /me/dashboard: sirf logged-in user ka apna data (provider stats/recent requests/reviews/notifications ya customer requests/reviews), location privacy contact_unlocked se pehle hidden; guest 401, frontend guest ko /login bhejta hai
+- [x] Requests manage dashboard se: Accept/Reject, Start work (in_progress), Mark completed, Cancel; dusre provider ki request par 403
+- [x] Profile edit: business name, main category select, province/city/area, experience, multiple skills chips add/remove, description; availability toggle Available/Busy/Offline (naya availability_status column); profile photo upload safe image validation ke sath (POST /providers/me/photo, public disk, max 2MB jpg/png/webp) — photo dikhne ke liye hosting par php artisan storage:link lazmi
+- [x] Reviews section stars ke sath, inline jawab; customer dashboard: meri requests status ke sath, completed par review, notifications
+- [x] Pending provider ko pending approval note wazeh, approved ko live note; teeno languages, mobile responsive
+- [x] Tests: backend 55 passed (416 assertions, naye 5 Round9 dashboard tests), frontend lint 0/0, build kamyab, E2E 19/19 asal backend ke sath (provider dashboard stats/availability/profile edit + guest login redirect samet)

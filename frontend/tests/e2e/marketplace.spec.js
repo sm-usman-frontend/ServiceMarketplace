@@ -296,3 +296,41 @@ test('first-time Super Admin setup screen shows prefilled details', async ({ pag
   await expect(page.getByRole('button', { name: 'Create Super Admin' })).toBeVisible()
   await expect(page.getByText('Super Admin Panel')).toHaveCount(0)
 })
+
+test('provider dashboard: dynamic stats, availability, profile edit; guest redirected to login', async ({ page, request }) => {
+  // Guest dashboard khole to login screen.
+  await page.goto('/dashboard')
+  await expect(page).toHaveURL(/\/login$/)
+
+  const mobile = `0303${String(Date.now()).slice(-7)}`
+  const register = await request.post('http://127.0.0.1:8000/api/v1/auth/register', {
+    data: {
+      name: 'Dashboard Provider', mobile, password: 'StrongPassword123',
+      password_confirmation: 'StrongPassword123', role: 'provider', city: 'Lahore',
+      province: 'Punjab', area: 'Johar Town', category_slug: 'plumber',
+      business_name: 'Dashboard Plumbing', skills: ['Pipe Fitting'], experience_years: 4, consent: true,
+    },
+  })
+  expect(register.ok()).toBeTruthy()
+
+  await page.goto('/login')
+  await page.getByLabel('Mobile / Email / Username').fill(mobile)
+  await page.getByLabel('Password', { exact: true }).fill('StrongPassword123')
+  await page.locator('form').getByRole('button', { name: 'Login', exact: true }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await page.getByRole('link', { name: 'Dashboard' }).first().click()
+  await expect(page.getByRole('heading', { name: 'Dashboard Plumbing' })).toBeVisible()
+  await expect(page.getByText('Profile completeness')).toBeVisible()
+  await expect(page.getByText(/Total requests|Kul requests/)).toBeVisible()
+  // Pending approval wazeh dikhe.
+  await expect(page.getByText(/waiting for Super Admin approval|Super Admin approval ki muntazir/)).toBeVisible()
+  // Availability toggle.
+  await page.getByRole('button', { name: 'Busy', exact: true }).click()
+  await expect(page.getByText(/Profile saved|Profile save ho gayi/)).toBeVisible()
+  // Profile edit: skill add karke save.
+  await page.getByPlaceholder(/Type a skill|Skill likhein/).fill('Water Tank Cleaning')
+  await page.getByPlaceholder(/Type a skill|Skill likhein/).press('Enter')
+  await page.getByRole('button', { name: /Save profile|Profile save karein/ }).click({ force: true })
+  await expect(page.getByText(/Profile saved|Profile save ho gayi/)).toBeVisible()
+  await expect(page.locator('.dash-skill', { hasText: 'Water Tank Cleaning' })).toBeVisible()
+})

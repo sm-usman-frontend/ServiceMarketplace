@@ -918,100 +918,304 @@ function ProviderDetailPage() {
 }
 
 function DashboardPage() {
-  const { t }=useTranslation()
-  const [requests,setRequests]=useState([])
-  const [provider,setProvider]=useState(null)
-  const [error,setError]=useState('')
-  const [providerForm,setProviderForm]=useState(null)
-  const [saveMessage,setSaveMessage]=useState('')
-  const [domain,setDomain]=useState({skills:[],areas:[],availability:[]})
-  const [domainSkills,setDomainSkills]=useState('')
-  const [reviews,setReviews]=useState([])
-  useEffect(()=>{
-    api.get('/service-requests').then(r=>setRequests(r.data.data||[])).catch(e=>setError(e.response?.data?.message||t('loginRequired')))
-    api.get('/providers/me').then(r=>{setProvider(r.data.data);setProviderForm(r.data.data)}).catch(()=>{setProvider(null);setProviderForm(null)})
-    api.get('/providers/me/domain').then(r=>{setDomain(r.data.data||{skills:[],areas:[],availability:[]});setDomainSkills((r.data.data?.skills||[]).map(s=>s.name).join(', '))}).catch(()=>{})
-    api.get('/reviews/mine').then(r=>setReviews(r.data.data||[])).catch(()=>setReviews([]))
-  },[t])
-  const saveProvider=async event=>{
-    event.preventDefault()
-    try{await api.patch('/providers/me',providerForm);setSaveMessage(t('profileSaved'))}catch(e){setSaveMessage(e.response?.data?.message||t('error'))}
+  const { t, i18n } = useTranslation()
+  const navigate = useNavigate()
+  const [data, setData] = useState(null)
+  const [categories, setCategories] = useState([])
+  const [form, setForm] = useState(null)
+  const [skills, setSkills] = useState([])
+  const [newSkill, setNewSkill] = useState('')
+  const [responses, setResponses] = useState({})
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const language = ['en', 'ur', 'roman'].includes(i18n.language) ? i18n.language : 'en'
+
+  const load = async () => {
+    try {
+      const r = await api.get('/me/dashboard')
+      setData(r.data.data)
+      if (r.data.data.provider) {
+        setForm({ ...r.data.data.provider })
+        setSkills(r.data.data.provider.skills || [])
+      }
+    } catch (e) {
+      if (e.response?.status === 401) { navigate('/login'); return }
+      setError(e.response?.data?.message || t('loginRequired'))
+    }
   }
-  const transition=async(requestId,status)=>{
-    try{await api.patch(`/service-requests/${requestId}`,{status});const r=await api.get('/service-requests');setRequests(r.data.data||[])}catch(e){setError(e.response?.data?.message||t('error'))}
+  useEffect(() => {
+    if (!getAuthToken()) { navigate('/login'); return }
+    api.get('/me/dashboard').then(r => {
+      setData(r.data.data)
+      if (r.data.data.provider) { setForm({ ...r.data.data.provider }); setSkills(r.data.data.provider.skills || []) }
+    }).catch(e => {
+      if (e.response?.status === 401) navigate('/login')
+      else setError(e.response?.data?.message || 'Error')
+    })
+    api.get('/categories').then(r => setCategories(r.data.data || [])).catch(() => setCategories([]))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  if (!data && !error) return <Layout><div className="dash-loading"><div className="spinner-border text-primary" role="status" /><p>{t('loadingDashboard')}</p></div></Layout>
+  if (!data) return <Layout><div className="alert alert-danger">{error}</div></Layout>
+
+  const provider = data.provider
+  const stats = data.stats
+  const statusLabel = (s) => ({
+    pending: t('statusPending'), under_review: t('statusUnderReview'), approved: t('statusApproved'),
+    contact_unlocked: t('statusApproved'), in_progress: t('statusInProgress'), completed: t('statusCompleted'),
+    cancelled: t('statusCancelled'), rejected: t('statusRejected'), disputed: t('statusUnderReview'),
+  }[s] || s)
+  const statusClass = (s) => ({
+    pending: 'bg-warning text-dark', under_review: 'bg-warning text-dark', approved: 'bg-success',
+    contact_unlocked: 'bg-success', in_progress: 'bg-primary', completed: 'bg-success',
+    cancelled: 'bg-secondary', rejected: 'bg-danger', disputed: 'bg-danger',
+  }[s] || 'bg-secondary')
+
+  const transition = async (id, status) => {
+    try { await api.patch(`/service-requests/${id}`, { status }); await load() }
+    catch (e) { setError(e.response?.data?.message || t('error')) }
   }
-  const saveDomain=async event=>{
+  const setAvailability = async (value) => {
+    try {
+      await api.patch('/providers/me', { business_name: form.business_name, description: form.description || '', city: form.city, province: form.province, area: form.area, category_id: form.category_id, availability_status: value, skills })
+      setMessage(t('profileSaved')); await load()
+    } catch (e) { setError(e.response?.data?.message || t('error')) }
+  }
+  const saveProfile = async (event) => {
     event.preventDefault()
-    try{
-      await api.put('/providers/me/domain',{
-        skills:domainSkills.split(',').map(s=>s.trim()).filter(Boolean),
-        areas:domain.areas,
-        availability:domain.availability,
+    try {
+      await api.patch('/providers/me', {
+        business_name: form.business_name, description: form.description || '',
+        category_id: form.category_id, province: form.province, city: form.city, area: form.area,
+        experience_years: form.experience_years === '' ? null : Number(form.experience_years),
+        availability_status: form.availability_status, skills,
       })
-      setSaveMessage(t('domainSaved'))
-    }catch(e){setSaveMessage(e.response?.data?.message||t('error'))}
+      setMessage(t('profileSaved')); await load()
+    } catch (e) { setError(e.response?.data?.message || t('error')) }
   }
-  const submitReview=async(requestId)=>{
-    const rating=window.prompt(t('reviewRating'),'5')
-    if(!rating) return
-    const comment=window.prompt(t('reviewComment'),'')||''
-    try{
-      await api.post('/reviews',{service_request_id:requestId,rating:Number(rating),comment})
-      setSaveMessage(t('reviewSubmitted'))
-    }catch(e){setSaveMessage(e.response?.data?.message||t('error'))}
+  const uploadPhoto = async (event) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    const body = new FormData(); body.append('photo', file)
+    try { await api.post('/providers/me/photo', body); setMessage(t('photoSaved')); await load() }
+    catch (e) { setError(e.response?.data?.message || t('error')) }
   }
-  const respondReview=async(reviewId)=>{
-    const provider_response=window.prompt(t('reviewResponse'),'')
-    if(!provider_response)return
-    try{await api.patch(`/reviews/${reviewId}/respond`,{provider_response});const r=await api.get('/reviews/mine');setReviews(r.data.data||[])}catch(e){setSaveMessage(e.response?.data?.message||t('error'))}
+  const addSkill = () => {
+    const value = newSkill.trim()
+    if (value && !skills.includes(value)) setSkills([...skills, value])
+    setNewSkill('')
   }
+  const respond = async (reviewId) => {
+    const provider_response = (responses[reviewId] || '').trim()
+    if (!provider_response) return
+    try { await api.patch(`/reviews/${reviewId}/respond`, { provider_response }); await load() }
+    catch (e) { setError(e.response?.data?.message || t('error')) }
+  }
+  const submitReview = async (requestId) => {
+    const rating = window.prompt(t('reviewRating'), '5')
+    if (!rating) return
+    const comment = window.prompt(t('reviewComment'), '') || ''
+    try { await api.post('/reviews', { service_request_id: requestId, rating: Number(rating), comment }); setMessage(t('reviewSubmitted')); await load() }
+    catch (e) { setError(e.response?.data?.message || t('error')) }
+  }
+
+  const statCards = [
+    ['📋', t('totalRequests'), stats.total_requests],
+    ['⏳', t('pendingRequests'), stats.pending],
+    ['✅', t('acceptedRequests'), stats.accepted],
+    ['🔧', t('inProgressRequests'), stats.in_progress],
+    ['🏁', t('completedRequests'), stats.completed],
+    ['⭐', t('averageRating'), stats.rating_average ?? t('noRatingYet')],
+    ['💬', t('reviews'), stats.reviews_count],
+    ['🔔', t('notifications'), stats.unread_notifications],
+  ]
+
   return (
     <Layout>
-      <h1>{t('dashboard')}</h1>
-      {error&&<div className="alert alert-danger">{error}</div>}
-      {saveMessage&&<div className="alert alert-info">{saveMessage}</div>}
+      <section className="dash-hero">
+        <div className="dash-hero-main">
+          {provider?.profile_photo_url
+            ? <img className="dash-avatar" src={provider.profile_photo_url} alt="" />
+            : <div className="dash-avatar dash-avatar-fallback" aria-hidden="true">{(data.user.name || '?').trim().charAt(0).toUpperCase()}</div>}
+          <div>
+            <p className="dash-welcome">{t('welcomeBack')}</p>
+            <h1>{provider?.business_name || data.user.name}</h1>
+            <p className="dash-subtitle">
+              {provider ? `${provider.category?.name || ''} · ${provider.city || ''}${provider.area ? ', ' + provider.area : ''}` : data.user.name}
+            </p>
+            {provider && (
+              <span className={`badge ${provider.application_status === 'approved' ? 'bg-success' : 'bg-warning text-dark'}`}>
+                {provider.application_status === 'approved' ? t('statusApproved') : t('statusPending')}
+              </span>
+            )}
+          </div>
+        </div>
+        {provider && (
+          <div className="dash-availability">
+            <span>{t('availability')}</span>
+            <div className="btn-group" role="group" aria-label={t('availability')}>
+              {[['available', t('availableNow')], ['busy', t('busyNow')], ['offline', t('offlineNow')]].map(([value, label]) => (
+                <button key={value} type="button"
+                  className={`btn btn-sm ${provider.availability_status === value ? 'btn-light fw-bold' : 'btn-outline-light'}`}
+                  onClick={() => setAvailability(value)}>{label}</button>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {error && <div className="alert alert-danger">{error}</div>}
+      {message && <div className="alert alert-success">{message}</div>}
+      {provider && provider.application_status !== 'approved' && (
+        <div className="alert alert-warning">⏳ {t('pendingApprovalNote')}{provider.admin_reason ? ` (${provider.admin_reason})` : ''}</div>
+      )}
+      {provider && provider.application_status === 'approved' && (
+        <div className="alert alert-success">✅ {t('approvedLiveNote')}</div>
+      )}
+
+      {provider && (
+        <section className="dash-card">
+          <div className="d-flex justify-content-between align-items-center">
+            <h2>{t('profileCompleteness')}</h2><strong>{provider.profile_completeness}%</strong>
+          </div>
+          <div className="progress dash-progress" role="progressbar" aria-valuenow={provider.profile_completeness} aria-valuemin="0" aria-valuemax="100">
+            <div className="progress-bar" style={{ width: `${provider.profile_completeness}%` }} />
+          </div>
+          {provider.profile_completeness < 100 && <p className="text-muted mb-0 mt-2">{t('completeProfileHint')}</p>}
+        </section>
+      )}
+
+      <section className="dash-stats">
+        {statCards.map(([icon, label, value]) => (
+          <article className="dash-stat" key={label}>
+            <span className="dash-stat-icon" aria-hidden="true">{icon}</span>
+            <strong>{value}</strong><span>{label}</span>
+          </article>
+        ))}
+      </section>
+
+      <section className="dash-card">
+        <h2>{t('quickActions')}</h2>
+        <div className="d-flex flex-wrap gap-2">
+          <NavLink className="btn btn-outline-primary" to="/notifications">🔔 {t('viewNotifications')}{stats.unread_notifications ? ` (${stats.unread_notifications})` : ''}</NavLink>
+          <NavLink className="btn btn-outline-primary" to="/">🔍 {t('findServices')}</NavLink>
+          {provider && <a className="btn btn-outline-primary" href="#dash-edit-profile">✏️ {t('editProfile')}</a>}
+        </div>
+      </section>
+
+      <section className="dash-card">
+        <h2>{t('recentRequests')}</h2>
+        {data.recent_requests.length === 0 ? <p className="text-muted mb-0">{t('noRequests')}</p> : data.recent_requests.map(r => (
+          <article className="dash-request" key={r.id}>
+            <div className="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+              <div>
+                <h3>{r.title}</h3>
+                <p className="text-muted mb-1">
+                  {provider ? `${t('customerName')}: ${r.customer_name || ''}` : `${t('providerName')}: ${r.provider_name || ''}`}
+                  {r.location ? ` · 📍 ${r.location}` : ''}
+                </p>
+                {r.description && <p className="mb-1">{r.description}</p>}
+              </div>
+              <span className={`badge ${statusClass(r.status)}`}>{statusLabel(r.status)}</span>
+            </div>
+            <div className="d-flex flex-wrap gap-2 mt-2">
+              {provider && ['pending', 'under_review'].includes(r.status) && <>
+                <button className="btn btn-sm btn-success" onClick={() => transition(r.id, 'approved')}>✅ {t('acceptRequest')}</button>
+                <button className="btn btn-sm btn-outline-danger" onClick={() => transition(r.id, 'rejected')}>{t('rejectRequest')}</button>
+              </>}
+              {provider && ['approved', 'contact_unlocked'].includes(r.status) && (
+                <button className="btn btn-sm btn-primary" onClick={() => transition(r.id, 'in_progress')}>🔧 {t('markInProgress')}</button>
+              )}
+              {provider && r.status === 'in_progress' && (
+                <button className="btn btn-sm btn-success" onClick={() => transition(r.id, 'completed')}>🏁 {t('markCompleted')}</button>
+              )}
+              {!['completed', 'cancelled', 'rejected'].includes(r.status) && (
+                <button className="btn btn-sm btn-outline-secondary" onClick={() => transition(r.id, 'cancelled')}>{t('cancelRequest')}</button>
+              )}
+              {!provider && r.status === 'completed' && (
+                <button className="btn btn-sm btn-primary" onClick={() => submitReview(r.id)}>⭐ {t('submitReview')}</button>
+              )}
+            </div>
+          </article>
+        ))}
+      </section>
+
       <div className="row g-3">
-        {provider&&<div className="col-12"><div className="form-card">
-          <h2>{t('providerStatus')}</h2><p>{provider.application_status}</p>
-          <form onSubmit={saveProvider} className="row g-3">
-            <div className="col-md-6"><label className="form-label">{t('businessName')}</label><input className="form-control" value={providerForm?.business_name||''} onChange={e=>setProviderForm({...providerForm,business_name:e.target.value})}/></div>
-            <div className="col-md-6"><label className="form-label">{t('city')}</label><input className="form-control" required value={providerForm?.city||''} onChange={e=>setProviderForm({...providerForm,city:e.target.value})}/></div>
-            <div className="col-md-4"><label className="form-label">{t('province')}</label><input className="form-control" value={providerForm?.province||''} onChange={e=>setProviderForm({...providerForm,province:e.target.value})}/></div>
-            <div className="col-md-4"><label className="form-label">{t('area')}</label><input className="form-control" value={providerForm?.area||''} onChange={e=>setProviderForm({...providerForm,area:e.target.value})}/></div>
-            <div className="col-md-4"><label className="form-label">{t('latitude')}</label><input type="number" step="0.0000001" className="form-control" value={providerForm?.latitude||''} onChange={e=>setProviderForm({...providerForm,latitude:e.target.value})}/></div>
-            <div className="col-md-4"><label className="form-label">{t('longitude')}</label><input type="number" step="0.0000001" className="form-control" value={providerForm?.longitude||''} onChange={e=>setProviderForm({...providerForm,longitude:e.target.value})}/></div>
-            <div className="col-12"><label className="form-label">{t('description')}</label><textarea className="form-control" required value={providerForm?.description||''} onChange={e=>setProviderForm({...providerForm,description:e.target.value})}/></div>
+        <section className="col-lg-6"><div className="dash-card h-100">
+          <h2>{t('myReviews')}</h2>
+          {data.reviews.length === 0 ? <p className="text-muted mb-0">{t('noReviews')}</p> : data.reviews.map(r => (
+            <article className="dash-request" key={r.id}>
+              <p className="mb-1"><strong>{'⭐'.repeat(Math.max(1, Math.min(5, r.rating)))}</strong> {r.rating}/5
+                {r.customer_name ? ` · ${r.customer_name}` : ''}{r.provider_name ? ` · ${r.provider_name}` : ''}</p>
+              {r.comment && <p className="mb-1">{r.comment}</p>}
+              {r.provider_response
+                ? <p className="dash-response mb-0">↩ {r.provider_response}</p>
+                : provider && (
+                  <div className="d-flex gap-2 mt-2">
+                    <input className="form-control" placeholder={t('writeResponse')}
+                      value={responses[r.id] || ''} onChange={e => setResponses({ ...responses, [r.id]: e.target.value })} />
+                    <button className="btn btn-sm btn-primary text-nowrap" onClick={() => respond(r.id)}>{t('sendResponse')}</button>
+                  </div>
+                )}
+            </article>
+          ))}
+        </div></section>
+
+        <section className="col-lg-6"><div className="dash-card h-100">
+          <h2>{t('recentNotifications')}</h2>
+          {data.notifications.length === 0 ? <p className="text-muted mb-0">{t('noNotifications')}</p> : data.notifications.map(n => (
+            <article className="dash-request" key={n.id}>
+              <p className="mb-0">{n.read_at ? '' : '🔵 '}<strong>{n.data?.title?.[language] || n.data?.title?.en || n.type}</strong></p>
+              {(n.data?.message?.[language] || n.data?.message?.en) && <p className="text-muted mb-0">{n.data?.message?.[language] || n.data?.message?.en}</p>}
+            </article>
+          ))}
+          <NavLink className="btn btn-sm btn-outline-primary mt-2" to="/notifications">{t('viewNotifications')}</NavLink>
+        </div></section>
+      </div>
+
+      {provider && form && (
+        <section className="dash-card" id="dash-edit-profile">
+          <h2>✏️ {t('editProfile')}</h2>
+          <div className="mb-3">
+            <label className="form-label" htmlFor="dashPhoto">{t('uploadPhoto')}</label>
+            <input id="dashPhoto" type="file" accept="image/jpeg,image/png,image/webp" className="form-control" onChange={uploadPhoto} />
+          </div>
+          <form onSubmit={saveProfile} className="row g-3">
+            <div className="col-md-6"><label className="form-label">{t('businessName')}</label>
+              <input className="form-control" value={form.business_name || ''} onChange={e => setForm({ ...form, business_name: e.target.value })} /></div>
+            <div className="col-md-6"><label className="form-label">{t('mainService')}</label>
+              <select className="form-select" value={form.category_id || ''} onChange={e => setForm({ ...form, category_id: Number(e.target.value) })}>
+                {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select></div>
+            <div className="col-md-4"><label className="form-label">{t('province')}</label>
+              <input className="form-control" value={form.province || ''} onChange={e => setForm({ ...form, province: e.target.value })} /></div>
+            <div className="col-md-4"><label className="form-label">{t('city')}</label>
+              <input className="form-control" required value={form.city || ''} onChange={e => setForm({ ...form, city: e.target.value })} /></div>
+            <div className="col-md-4"><label className="form-label">{t('area')}</label>
+              <input className="form-control" value={form.area || ''} onChange={e => setForm({ ...form, area: e.target.value })} /></div>
+            <div className="col-md-4"><label className="form-label">{t('experienceYears')}</label>
+              <input type="number" min="0" max="70" className="form-control" value={form.experience_years ?? ''} onChange={e => setForm({ ...form, experience_years: e.target.value })} /></div>
+            <div className="col-12"><label className="form-label">{t('skills')}</label>
+              <div className="d-flex flex-wrap gap-2 mb-2">
+                {skills.map(skill => (
+                  <span className="badge bg-primary dash-skill" key={skill}>{skill}
+                    <button type="button" aria-label={`Remove ${skill}`} onClick={() => setSkills(skills.filter(s => s !== skill))}>×</button>
+                  </span>
+                ))}
+              </div>
+              <div className="d-flex gap-2">
+                <input className="form-control" placeholder={t('addSkillPlaceholder')} value={newSkill}
+                  onChange={e => setNewSkill(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addSkill() } }} />
+                <button type="button" className="btn btn-outline-primary text-nowrap" onClick={addSkill}>+ {t('addSkill')}</button>
+              </div></div>
+            <div className="col-12"><label className="form-label">{t('description')}</label>
+              <textarea className="form-control" required value={form.description || ''} onChange={e => setForm({ ...form, description: e.target.value })} /></div>
             <div className="col-12"><button className="btn btn-primary">{t('saveProfile')}</button></div>
           </form>
-          <hr/><h3>{t('providerDomain')}</h3>
-          <form onSubmit={saveDomain} className="row g-3">
-            <div className="col-12"><label className="form-label">{t('skills')}</label><input className="form-control" value={domainSkills} onChange={e=>setDomainSkills(e.target.value)} placeholder="AC repair, Gas refill"/></div>
-            <div className="col-12"><button className="btn btn-primary">{t('saveDomain')}</button></div>
-          </form>
-        </div></div>}
-        <div className="col-12"><h2>{t('serviceRequests')}</h2>
-          {requests.length===0?<p>{t('noRequests')}</p>:requests.map(r=>
-            <article className="provider-card mb-2" key={r.id}>
-              <h3>{r.title}</h3><p>{r.status} - {r.location}</p>
-              {provider&&<>
-                <button className="btn btn-sm btn-warning me-2" onClick={()=>transition(r.id,'under_review')}>{t('underReview')}</button>
-                <button className="btn btn-sm btn-primary me-2" onClick={()=>transition(r.id,'in_progress')}>{t('inProgress')}</button>
-                <button className="btn btn-sm btn-success" onClick={()=>transition(r.id,'completed')}>{t('completed')}</button>
-              </>}
-              {!provider&&r.status==='completed'&&<button className="btn btn-sm btn-primary" onClick={()=>submitReview(r.id)}>{t('submitReview')}</button>}
-            </article>
-          )}
-        </div>
-        {provider&&<div className="col-12"><h2>{t('reviews')}</h2>
-          {reviews.length===0?<p>{t('noReviews')}</p>:reviews.map(r=>
-            <article className="provider-card mb-2" key={r.id}>
-              <p>{r.rating}/5 - {r.comment}</p>
-              {!r.provider_response&&<button className="btn btn-sm btn-primary" onClick={()=>respondReview(r.id)}>{t('respond')}</button>}
-              {r.provider_response&&<p>{r.provider_response}</p>}
-            </article>
-          )}
-        </div>}
-      </div>
+        </section>
+      )}
     </Layout>
   )
 }

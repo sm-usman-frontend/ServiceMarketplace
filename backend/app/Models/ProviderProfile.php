@@ -11,7 +11,7 @@ class ProviderProfile extends Model
     use HasFactory, SoftDeletes;
     protected $fillable = [
         'user_id','category_id','business_name','description','province','city','area','latitude','longitude',
-        'service_radius_km','skills','languages','experience_years','indicative_rate','application_status','admin_reason','is_active','approved_at','activated_at'
+        'service_radius_km','skills','availability_status','profile_photo_path','languages','experience_years','indicative_rate','application_status','admin_reason','is_active','approved_at','activated_at'
     ];
     protected function casts(): array
     {

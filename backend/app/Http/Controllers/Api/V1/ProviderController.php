@@ -80,8 +80,10 @@ class ProviderController extends Controller
     {
         $profile=ProviderProfile::where('user_id',$request->user()->id)->firstOrFail();
         $data=$request->validate([
+            'category_id'=>['nullable','integer','exists:categories,id'],
+            'availability_status'=>['nullable','in:available,busy,offline'],
             'business_name'=>['nullable','string','max:150'],
-            'description'=>['required','string','max:3000'],
+            'description'=>['nullable','string','max:3000'],
             'city'=>['required','string','max:100'],
             'province'=>['nullable','string','max:100'],
             'area'=>['nullable','string','max:100'],
@@ -95,6 +97,7 @@ class ProviderController extends Controller
             'latitude'=>['nullable','numeric','between:-90,90'],
             'longitude'=>['nullable','numeric','between:-180,180'],
         ]);
+        if (array_key_exists('description', $data) && $data['description'] === null) $data['description'] = '';
         $skills = array_key_exists('skills', $data) ? AuthController::normalizeSkills($data['skills']) : null;
         if ($skills !== null) $data['skills'] = $skills ? implode(', ', $skills) : null;
         $profile->update($data);
