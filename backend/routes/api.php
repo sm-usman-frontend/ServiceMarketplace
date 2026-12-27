@@ -27,11 +27,11 @@ Route::prefix('v1')->group(function () {
     Route::get('/providers/{provider}', [ProviderController::class, 'show'])->whereNumber('provider');
     Route::get('/providers/{provider}/reviews', [ReviewController::class, 'publicForProvider'])->whereNumber('provider');
     Route::post('/auth/register', [AuthController::class, 'register']);
-    Route::post('/auth/login', [AuthController::class, 'login']);
-    Route::post('/auth/password/reset', [AuthController::class, 'resetPassword']);
+    Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:20,1');
+    Route::post('/auth/password/reset', [AuthController::class, 'resetPassword'])->middleware('throttle:10,1');
     Route::post('/auth/provider/activate', [AuthController::class, 'activateProvider']);
-    Route::post('/otp/send', [OtpController::class, 'send']);
-    Route::post('/otp/verify', [OtpController::class, 'verify']);
+    Route::post('/otp/send', [OtpController::class, 'send'])->middleware('throttle:10,1');
+    Route::post('/otp/verify', [OtpController::class, 'verify'])->middleware('throttle:20,1');
     Route::post('/contractor-inquiries', [ContractorInquiryController::class, 'store']);
 
     Route::middleware('auth:sanctum')->group(function () {

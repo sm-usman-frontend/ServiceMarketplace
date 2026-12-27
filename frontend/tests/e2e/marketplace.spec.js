@@ -32,8 +32,8 @@ test('provider detail route renders safely', async ({ page }) => {
 
 test('password reset page renders', async ({ page }) => {
   await page.goto('/password/reset')
-  await expect(page.getByRole('heading', { name: 'Reset password' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Reset password' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Forgot password?' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Send code' })).toBeVisible()
 })
 
 test('account deletion page renders', async ({ page }) => {
@@ -43,10 +43,10 @@ test('account deletion page renders', async ({ page }) => {
 
 test('login page accepts invalid credentials and shows clear feedback', async ({ page }) => {
   await page.goto('/login')
-  await expect(page.getByRole('heading', { name: 'Login / Register' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Login', exact: true })).toBeVisible()
   await page.getByLabel('Mobile number').fill('03001230000')
-  await page.getByLabel('Password').fill('wrong-password')
-  await page.locator('form').getByRole('button', { name: 'Login / Register', exact: true }).click()
+  await page.getByLabel('Password', { exact: true }).fill('wrong-password')
+  await page.locator('form').getByRole('button', { name: 'Login', exact: true }).click()
   await expect(page.getByText(/Invalid mobile number or password|Unable to reach server/i)).toBeVisible()
 })
 
@@ -137,4 +137,55 @@ test('popular services shows all trades categories', async ({ page }) => {
   for (const name of ['Mechanic', 'Driver', 'Cook', 'Tailor', 'Barber', 'Beautician', 'Tutor', 'Mobile Repair']) {
     await expect(page.getByRole('button', { name: new RegExp(name) }).first()).toBeVisible()
   }
+})
+
+test('header has only Login, password eye toggles visibility', async ({ page }) => {
+  await page.goto('/')
+  const header = page.locator('header')
+  await expect(header.getByRole('link', { name: 'Login', exact: true })).toBeVisible()
+  await expect(header.getByRole('link', { name: /Register/ })).toHaveCount(0)
+  await page.goto('/login')
+  const password = page.getByLabel('Password', { exact: true })
+  await password.fill('Secret12345')
+  await expect(password).toHaveAttribute('type', 'password')
+  await page.getByRole('button', { name: 'Show password' }).click()
+  await expect(password).toHaveAttribute('type', 'text')
+  await expect(password).toHaveValue('Secret12345')
+  await page.getByRole('button', { name: 'Hide password' }).click()
+  await expect(password).toHaveAttribute('type', 'password')
+  await expect(page.getByRole('link', { name: 'Forgot password?' })).toBeVisible()
+})
+
+test('forgot password: demo code resets password and new password logs in', async ({ page, request }) => {
+  const mobile = `0302${String(Date.now()).slice(-7)}`
+  const register = await request.post('http://127.0.0.1:8000/api/v1/auth/register', {
+    data: {
+      name: 'Forgot Browser User', mobile, password: 'OldPassword123',
+      password_confirmation: 'OldPassword123', role: 'customer', city: 'Lahore', consent: true,
+    },
+  })
+  expect(register.ok()).toBeTruthy()
+  await page.goto('/login')
+  await page.getByRole('link', { name: 'Forgot password?' }).click()
+  await expect(page.getByRole('heading', { name: 'Forgot password?' })).toBeVisible()
+  await page.getByLabel('Mobile number').fill(mobile)
+  await page.getByRole('button', { name: 'Send code' }).click()
+  const demoNotice = page.getByText(/Demo mode/)
+  await expect(demoNotice).toBeVisible()
+  const code = (await demoNotice.textContent()).match(/\d{6}/)[0]
+  // Ghalat code par wazeh message.
+  await page.getByLabel('Enter the 6-digit code').fill(code === '000000' ? '111111' : '000000')
+  await page.getByLabel('New password').fill('NewPassword123')
+  await page.getByLabel('Confirm password').fill('NewPassword123')
+  await page.getByRole('button', { name: 'Reset password' }).click()
+  await expect(page.getByText(/Invalid or expired code/)).toBeVisible()
+  // Sahi code se reset, phir naye password se login.
+  await page.getByLabel('Enter the 6-digit code').fill(code)
+  await page.getByRole('button', { name: 'Reset password' }).click()
+  await expect(page.getByText(/Password reset successfully/)).toBeVisible()
+  await expect(page).toHaveURL(/\/login$/)
+  await page.getByLabel('Mobile number').fill(mobile)
+  await page.getByLabel('Password', { exact: true }).fill('NewPassword123')
+  await page.locator('form').getByRole('button', { name: 'Login', exact: true }).click()
+  await expect(page).toHaveURL(/\/$/)
 })

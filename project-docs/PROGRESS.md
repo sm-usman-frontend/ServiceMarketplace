@@ -99,3 +99,12 @@
 - [x] Floating AI Service Assistant bot (free rule-based, koi paid API nahi): text + voice, English/Urdu/Roman Urdu, "mujhe plumber chahiye Lahore mein" par registered providers cards, registration/login/location/review guide
 - [x] Tests: backend 26 passed (131 assertions), frontend lint 0/0, build kamyab, E2E 13/13 asal backend ke sath
 - [ ] APK yahan Java network permission ki wajah se nahi banta; build-apk.bat repo root mein one-click PC build ke liye hai
+
+## Round 3 — Password eye, sirf Login, forgot password code (2026-12-27)
+- [x] Har password field par eye show/hide toggle (login, register, confirm, provider activation, forgot reset), teeno languages mein aria label
+- [x] Header/nav mein sirf Login (Login ke sath Register / Register as Provider hata diya); registration ka rasta login screen ke neeche saaf links se, Login/Register toggle buttons khatam, label sirf "Login"
+- [x] Forgot password flow: login screen se link, registered mobile par 6-digit code, agli screen par code + naya password (eye ke sath) + confirm, reset ke baad login; code 10 minute expiry, 5 attempts limit, 60 second resend cooldown, code hashed store, aik dafa istemal, rate limits, account enumeration nahi (unregistered number par bhi aam message, code nahi banta)
+- [x] SMS imandari: asal SMS provider abhi configure nahi; local/demo mode mein code screen par demo notice ke sath dikhta hai, production mein demo code kabhi nahi. Hosting ke waqt SMS provider lagane se code asal SMS se jayega
+- [x] Khud-check fixes: purana password reset page code mangta hi nahi tha (flow adhoora tha), OTP/reset mein mobile format (+92 vs 03) mismatch, enumeration, rate limit missing — sab fix; mobile view (390px) tamam pages par overflow nahi
+- [x] Tests: backend 30 passed (150 assertions), frontend lint 0/0, build kamyab, E2E 15/15 asal backend ke sath (eye toggle, header sirf Login, forgot demo code reset + naye password se login samet)
+- [ ] APK yahan Java network permission ki wajah se nahi banta; build-apk.bat repo root mein one-click PC build ke liye hai

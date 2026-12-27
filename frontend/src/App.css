@@ -167,3 +167,16 @@
 .service-bot-form{display:flex;gap:.45rem;padding:.7rem;background:#fff;border-top:1px solid #e2e8f0}
 .service-bot-form .form-control{flex:1}
 .bot-mic{position:static;flex:0 0 auto}
+
+/* Password eye toggle */
+.password-field { position: relative; }
+.password-field .form-control { padding-inline-end: 2.75rem; }
+.password-eye {
+  position: absolute; inset-inline-end: 0.35rem; top: 50%; transform: translateY(-50%);
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 2.25rem; height: 2.25rem; padding: 0; border: 0; border-radius: 0.5rem;
+  background: transparent; color: #5b6b7a; cursor: pointer;
+}
+.password-eye:hover, .password-eye:focus-visible { color: #0d6efd; background: rgba(13,110,253,0.08); outline: none; }
+.auth-switch { color: #5b6b7a; }
+.code-input { letter-spacing: 0.35em; font-size: 1.25rem; text-align: center; }

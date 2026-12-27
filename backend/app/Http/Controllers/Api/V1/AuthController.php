@@ -165,26 +165,52 @@ class AuthController extends Controller
     public function resetPassword(Request $request)
     {
         $data=$request->validate([
-            'mobile'=>['required','string','max:20','exists:users,mobile'],
+            'mobile'=>['required','string','max:20'],
+            'code'=>['nullable','digits:6'],
             'password'=>['required','confirmed',Password::min(8)],
         ]);
-        $verified=DB::table('otp_verifications')
-            ->where('mobile',$data['mobile'])->where('purpose','password_reset')
-            ->whereNotNull('verified_at')->latest('id')->first();
-        abort_unless($verified && now()->lt(now()->parse($verified->verified_at)->addMinutes(30)),403,'Verified password-reset OTP required');
-        $user=User::where('mobile',$data['mobile'])->firstOrFail();
+        $mobile=self::normalizeMobile($data['mobile']);
+        $user=User::where('mobile',$mobile)->first();
+        // Enumeration rokne ke liye ghalat number par bhi wahi message.
+        $invalid=['message'=>'Invalid or expired code. Please request a new code and try again.'];
+        if (!$user) return response()->json($invalid,422);
+        $record=DB::table('otp_verifications')
+            ->where('mobile',$mobile)->where('purpose','password_reset')
+            ->latest('id')->first();
+        if (!empty($data['code'])) {
+            // Naya flow: code isi request mein verify hota hai.
+            if (!$record || $record->verified_at || now()->gt($record->expires_at)) {
+                return response()->json($invalid,422);
+            }
+            if ($record->attempts>=5) {
+                return response()->json(['message'=>'Too many wrong attempts. Please request a new code.'],429);
+            }
+            if (!Hash::check($data['code'],$record->code_hash)) {
+                DB::table('otp_verifications')->where('id',$record->id)->increment('attempts');
+                return response()->json($invalid,422);
+            }
+        } else {
+            // Purana flow: pehle /otp/verify se verified code.
+            if (!$record || !$record->verified_at || now()->gte(now()->parse($record->verified_at)->addMinutes(30))) {
+                return response()->json($invalid,422);
+            }
+        }
         $user->update(['password'=>Hash::make($data['password'])]);
         $user->tokens()->delete();
-        DB::table('otp_verifications')->where('id',$verified->id)->update(['verified_at'=>null,'updated_at'=>now()]);
-        return response()->json(['message'=>'Password reset successfully']);
+        // Code aik hi dafa istemal hota hai.
+        DB::table('otp_verifications')->where('id',$record->id)
+            ->update(['verified_at'=>null,'expires_at'=>now(),'updated_at'=>now()]);
+        return response()->json(['message'=>'Password reset successfully. Please login with your new password.']);
     }
     public function activateProvider(Request $request)
     {
         $data=$request->validate([
-            'mobile'=>['required','string','max:20','exists:users,mobile'],
+            'mobile'=>['required','string','max:20'],
             'password'=>['required','confirmed',Password::min(12)],
         ]);
-        $user=User::where('mobile',$data['mobile'])->firstOrFail();
+        $data['mobile']=self::normalizeMobile($data['mobile']);
+        $user=User::where('mobile',$data['mobile'])->first();
+        abort_unless($user,422,'Invalid mobile number');
         $profile=DB::table('provider_profiles')->where('user_id',$user->id)->first();
         abort_unless($profile && $profile->application_status==='approved' && $profile->is_active,403,'Provider approval is required');
         $verified=DB::table('otp_verifications')

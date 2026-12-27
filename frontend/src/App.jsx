@@ -25,6 +25,41 @@ function LanguageSelector() {
 }
 
 
+function PasswordInput({ id, label, value, onChange, autoComplete = 'current-password', minLength, required = true }) {
+  const { t } = useTranslation()
+  const [visible, setVisible] = useState(false)
+  return (
+    <div>
+      <label className="form-label" htmlFor={id}>{label}</label>
+      <div className="password-field">
+        <input
+          id={id}
+          type={visible ? 'text' : 'password'}
+          autoComplete={autoComplete}
+          minLength={minLength}
+          className="form-control"
+          required={required}
+          value={value}
+          onChange={onChange}
+        />
+        <button
+          type="button"
+          className="password-eye"
+          aria-label={visible ? t('hidePassword') : t('showPassword')}
+          aria-pressed={visible}
+          onClick={() => setVisible((current) => !current)}
+        >
+          {visible ? (
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+          ) : (
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          )}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function NotificationPopup() {
   const { t, i18n } = useTranslation()
   const [popup, setPopup] = useState(null)
@@ -76,7 +111,6 @@ function Layout({ children }) {
           <nav className="desktop-nav" aria-label="Main navigation">
             <NavLink to="/">{t('find')}</NavLink>
             <NavLink to="/contractor">{t('contractor')}</NavLink>
-            <NavLink to="/login?mode=register&role=provider">{t('providerRegister')}</NavLink>
             {token ? <><NavLink to="/dashboard">{t('dashboard')}</NavLink><NavLink to="/notifications">{t('notifications')}</NavLink><button onClick={logout}>{t('logout')}</button></> : <NavLink to="/login">{t('login')}</NavLink>}
           </nav>
         </div>
@@ -691,25 +725,30 @@ function AuthPage() {
         </div>
       )}
       <div className="form-card">
-        <div className="d-flex gap-2 mb-3">
-          <button className={`btn ${mode === 'login' ? 'btn-primary' : 'btn-outline-primary'}`} type="button" onClick={() => setMode('login')}>{t('login')}</button>
-          <button className={`btn ${mode === 'register' ? 'btn-primary' : 'btn-outline-primary'}`} type="button" onClick={() => setMode('register')}>{t('register')}</button>
-        </div>
         <h1>{mode === 'login' ? t('login') : t('register')}</h1>
         {message && <div className="alert alert-info">{message}</div>}
         {mode === 'login' ? (
           <form onSubmit={loginSubmit} className="row g-3">
             <div className="col-md-6"><label className="form-label" htmlFor="loginMobile">{t('mobile')}</label><input id="loginMobile" type="text" inputMode="tel" autoComplete="username" className="form-control" required value={login.mobile} onChange={(e) => setLogin({ ...login, mobile: e.target.value })} /></div>
-            <div className="col-md-6"><label className="form-label" htmlFor="loginPassword">{t('password')}</label><input id="loginPassword" type="password" autoComplete="current-password" className="form-control" required value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} /></div>
-            <div className="col-12"><button className="btn btn-primary" type="submit">{t('login')}</button></div>
+            <div className="col-md-6"><PasswordInput id="loginPassword" label={t('password')} autoComplete="current-password" value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} /></div>
+            <div className="col-12 d-flex flex-wrap align-items-center gap-3">
+              <button className="btn btn-primary" type="submit">{t('login')}</button>
+              <NavLink to="/password/reset">{t('forgotPassword')}</NavLink>
+            </div>
+            <div className="col-12 auth-switch">
+              <span>{t('noAccount')}</span>{' '}
+              <button type="button" className="btn btn-link p-0 align-baseline" onClick={() => setMode('register')}>{t('registerNow')}</button>
+              {' · '}
+              <button type="button" className="btn btn-link p-0 align-baseline" onClick={() => { setForm((current) => ({ ...current, role: 'provider' })); setMode('register') }}>{t('providerRegister')}</button>
+            </div>
           </form>
         ) : (
           <form onSubmit={register} className="row g-3">
             <div className="col-md-6"><label className="form-label" htmlFor="registerName">{t('name')}</label><input id="registerName" autoComplete="name" className="form-control" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
             <div className="col-md-6"><label className="form-label" htmlFor="registerMobile">{t('mobile')}</label><input id="registerMobile" type="tel" inputMode="tel" autoComplete="tel" className="form-control" required value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} /></div>
             <div className="col-md-6"><label className="form-label" htmlFor="registerEmail">{t('emailOptional')}</label><input id="registerEmail" type="email" autoComplete="email" className="form-control" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
-            <div className="col-md-6"><label className="form-label" htmlFor="registerPassword">{t('password')}</label><input id="registerPassword" type="password" minLength="8" autoComplete="new-password" className="form-control" required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></div>
-            <div className="col-md-6"><label className="form-label" htmlFor="registerConfirmation">{t('confirmPassword')}</label><input id="registerConfirmation" type="password" minLength="8" autoComplete="new-password" className="form-control" required value={form.password_confirmation} onChange={(e) => setForm({ ...form, password_confirmation: e.target.value })} /></div>
+            <div className="col-md-6"><PasswordInput id="registerPassword" label={t('password')} minLength="8" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></div>
+            <div className="col-md-6"><PasswordInput id="registerConfirmation" label={t('confirmPassword')} minLength="8" autoComplete="new-password" value={form.password_confirmation} onChange={(e) => setForm({ ...form, password_confirmation: e.target.value })} /></div>
             <div className="col-md-6"><label className="form-label" htmlFor="registerRole">{t('role')}</label><select id="registerRole" className="form-select" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}><option value="customer">{t('customer')}</option><option value="provider">{t('providerRegister')}</option></select></div>
             {form.role === 'provider' && (<>
               <div className="col-md-6">
@@ -757,6 +796,10 @@ function AuthPage() {
             </div>
             <div className="col-12 form-check ms-2"><input id="registrationConsent" type="checkbox" className="form-check-input" required checked={form.consent} onChange={(e) => setForm({ ...form, consent: e.target.checked })} /><label className="form-check-label" htmlFor="registrationConsent">{t('consent')}</label></div>
             <div className="col-12"><button className="btn btn-primary" type="submit">{t('register')}</button></div>
+            <div className="col-12 auth-switch">
+              <span>{t('haveAccount')}</span>{' '}
+              <button type="button" className="btn btn-link p-0 align-baseline" onClick={() => setMode('login')}>{t('login')}</button>
+            </div>
           </form>
         )}
       </div>
@@ -996,14 +1039,117 @@ function ProviderActivationPage() {
     event.preventDefault()
     try{await api.post('/auth/provider/activate',{mobile,password,password_confirmation:confirmation});setMessage(t('providerActivated'))}catch(e){setMessage(e.response?.data?.message||t('error'))}
   }
-  return <Layout><div className="form-card"><h1>{t('providerActivation')}</h1>{message&&<div className="alert alert-info">{message}</div>}<form onSubmit={sendOtp} className="row g-3"><div className="col-md-8"><label className="form-label">{t('mobile')}</label><input className="form-control" required value={mobile} onChange={e=>setMobile(e.target.value)}/></div><div className="col-md-4 d-flex align-items-end"><button className="btn btn-primary w-100">{t('sendOtp')}</button></div></form><div className="row g-3 mt-2"><div className="col-md-8"><label className="form-label">{t('otpCode')}</label><input className="form-control" value={code} onChange={e=>setCode(e.target.value)}/></div><div className="col-md-4 d-flex align-items-end"><button type="button" className="btn btn-success w-100" onClick={verifyOtp}>{t('verifyOtp')}</button></div></div><form onSubmit={activate} className="row g-3 mt-2"><div className="col-md-6"><label className="form-label">{t('password')}</label><input type="password" className="form-control" required value={password} onChange={e=>setPassword(e.target.value)}/></div><div className="col-md-6"><label className="form-label">{t('confirmPassword')}</label><input type="password" className="form-control" required value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></div><div className="col-12"><button className="btn btn-primary">{t('activateProvider')}</button></div></form></div></Layout>
+  return <Layout><div className="form-card"><h1>{t('providerActivation')}</h1>{message&&<div className="alert alert-info">{message}</div>}<form onSubmit={sendOtp} className="row g-3"><div className="col-md-8"><label className="form-label">{t('mobile')}</label><input className="form-control" required value={mobile} onChange={e=>setMobile(e.target.value)}/></div><div className="col-md-4 d-flex align-items-end"><button className="btn btn-primary w-100">{t('sendOtp')}</button></div></form><div className="row g-3 mt-2"><div className="col-md-8"><label className="form-label">{t('otpCode')}</label><input className="form-control" value={code} onChange={e=>setCode(e.target.value)}/></div><div className="col-md-4 d-flex align-items-end"><button type="button" className="btn btn-success w-100" onClick={verifyOtp}>{t('verifyOtp')}</button></div></div><form onSubmit={activate} className="row g-3 mt-2"><div className="col-md-6"><PasswordInput id="activatePassword" label={t('password')} autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)}/></div><div className="col-md-6"><PasswordInput id="activateConfirmation" label={t('confirmPassword')} autoComplete="new-password" value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></div><div className="col-12"><button className="btn btn-primary">{t('activateProvider')}</button></div></form></div></Layout>
 }
 function PasswordResetPage() {
-  const { t }=useTranslation()
-  const [form,setForm]=useState({mobile:'',password:'',password_confirmation:''})
-  const [message,setMessage]=useState('')
-  const reset=async event=>{event.preventDefault();try{await api.post('/auth/password/reset',form);setMessage(t('passwordReset'))}catch(e){setMessage(e.response?.data?.message||t('error'))}}
-  return <Layout><div className="form-card"><h1>{t('passwordResetTitle')}</h1>{message&&<div className="alert alert-info">{message}</div>}<form onSubmit={reset} className="row g-3"><div className="col-12"><label className="form-label">{t('mobile')}</label><input className="form-control" required value={form.mobile} onChange={e=>setForm({...form,mobile:e.target.value})}/></div><div className="col-md-6"><label className="form-label">{t('password')}</label><input type="password" className="form-control" required value={form.password} onChange={e=>setForm({...form,password:e.target.value})}/></div><div className="col-md-6"><label className="form-label">{t('confirmPassword')}</label><input type="password" className="form-control" required value={form.password_confirmation} onChange={e=>setForm({...form,password_confirmation:e.target.value})}/></div><div className="col-12"><button className="btn btn-primary">{t('resetPassword')}</button></div></form></div></Layout>
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const [step, setStep] = useState(1)
+  const [mobile, setMobile] = useState('')
+  const [code, setCode] = useState('')
+  const [demoCode, setDemoCode] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmation, setConfirmation] = useState('')
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [cooldown, setCooldown] = useState(0)
+
+  useEffect(() => {
+    if (cooldown <= 0) return undefined
+    const timer = window.setTimeout(() => setCooldown((current) => current - 1), 1000)
+    return () => window.clearTimeout(timer)
+  }, [cooldown])
+
+  const sendCode = async (event) => {
+    event?.preventDefault()
+    setBusy(true)
+    try {
+      const response = await api.post('/otp/send', { mobile: mobile.trim(), purpose: 'password_reset' })
+      setDemoCode(response.data.demo_otp || '')
+      setMessage(t('codeSent'))
+      setStep(2)
+      setCooldown(60)
+    } catch (error) {
+      if (error.response?.status === 429) {
+        setMessage(t('waitBeforeResend'))
+        setCooldown(error.response?.data?.retry_after || 60)
+        setStep(2)
+      } else {
+        setMessage(error.response?.data?.message || t('serverUnreachable'))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const reset = async (event) => {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      await api.post('/auth/password/reset', {
+        mobile: mobile.trim(), code: code.trim(),
+        password, password_confirmation: confirmation,
+      })
+      setMessage(t('passwordResetDone'))
+      window.setTimeout(() => navigate('/login'), 1200)
+    } catch (error) {
+      const status = error.response?.status
+      setMessage(status === 422 || status === 429 ? t('codeInvalid') : (error.response?.data?.message || t('serverUnreachable')))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Layout>
+      <div className="form-card">
+        <h1>{t('forgotPassword')}</h1>
+        {message && <div className="alert alert-info">{message}</div>}
+        {step === 1 ? (
+          <form onSubmit={sendCode} className="row g-3">
+            <div className="col-12"><p className="mb-0">{t('forgotIntro')}</p></div>
+            <div className="col-12">
+              <label className="form-label" htmlFor="forgotMobile">{t('mobile')}</label>
+              <input id="forgotMobile" type="tel" inputMode="tel" autoComplete="tel" className="form-control" required value={mobile} onChange={(e) => setMobile(e.target.value)} />
+            </div>
+            <div className="col-12 d-flex flex-wrap align-items-center gap-3">
+              <button className="btn btn-primary" type="submit" disabled={busy}>{t('sendCode')}</button>
+              <NavLink to="/login">{t('backToLogin')}</NavLink>
+            </div>
+          </form>
+        ) : (
+          <form onSubmit={reset} className="row g-3">
+            {demoCode && (
+              <div className="col-12">
+                <div className="alert alert-warning mb-0">{t('demoCodeNotice')} <strong>{demoCode}</strong></div>
+              </div>
+            )}
+            <div className="col-12">
+              <label className="form-label" htmlFor="forgotCode">{t('enterCode')}</label>
+              <input
+                id="forgotCode" className="form-control code-input" required
+                inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength="6"
+                value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+              />
+            </div>
+            <div className="col-md-6">
+              <PasswordInput id="forgotPassword" label={t('newPassword')} minLength="8" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            </div>
+            <div className="col-md-6">
+              <PasswordInput id="forgotConfirmation" label={t('confirmPassword')} minLength="8" autoComplete="new-password" value={confirmation} onChange={(e) => setConfirmation(e.target.value)} />
+            </div>
+            <div className="col-12 d-flex flex-wrap align-items-center gap-3">
+              <button className="btn btn-primary" type="submit" disabled={busy}>{t('resetPassword')}</button>
+              <button type="button" className="btn btn-link p-0" disabled={busy || cooldown > 0} onClick={() => sendCode()}>
+                {cooldown > 0 ? t('resendIn', { seconds: cooldown }) : t('resendCode')}
+              </button>
+              <NavLink to="/login">{t('backToLogin')}</NavLink>
+            </div>
+          </form>
+        )}
+      </div>
+    </Layout>
+  )
 }
 function MediaPage() {
   const { t }=useTranslation()
