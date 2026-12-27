@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use App\Models\ProviderProfile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use App\Support\AppNotification;
 
 class AdminController extends Controller
 {
@@ -46,6 +47,7 @@ class AdminController extends Controller
             'is_active'=>$data['status']==='approved',
             'approved_at'=>$data['status']==='approved'?now():null,
         ]);
+        AppNotification::providerModerated($provider->user_id, $data['status'], $data['reason'] ?? null);
         DB::table('audit_logs')->insert([
             'user_id'=>$request->user()->id,'action'=>'provider.application.moderated',
             'auditable_type'=>ProviderProfile::class,'auditable_id'=>$provider->id,

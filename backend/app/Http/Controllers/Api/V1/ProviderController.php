@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Models\ProviderProfile;
+use App\Support\AppNotification;
 
 class ProviderController extends Controller
 {
@@ -43,7 +44,8 @@ class ProviderController extends Controller
             'province' => ['nullable','string','max:100'],
             'area' => ['nullable','string','max:100'],
             'service_radius_km' => ['nullable','integer','min:1','max:500'],
-            'skills' => ['nullable','string','max:1000'],
+            'skills' => ['nullable'],
+            'skills.*' => ['string','max:100'],
             'languages' => ['nullable','array','max:20'],
             'languages.*' => ['string','max:50'],
             'experience_years' => ['nullable','integer','min:0','max:70'],
@@ -51,16 +53,23 @@ class ProviderController extends Controller
             'latitude'=>['nullable','numeric','between:-90,90'],
             'longitude'=>['nullable','numeric','between:-180,180'],
         ]);
+        $skills = AuthController::normalizeSkills($data['skills'] ?? []);
+        $data['skills'] = $skills ? implode(', ', $skills) : null;
         $profile = ProviderProfile::updateOrCreate(
             ['user_id' => $request->user()->id],
             [...$data, 'application_status' => 'pending_review', 'is_active' => false]
         );
+        DB::table('provider_skills')->where('provider_profile_id', $profile->id)->delete();
+        foreach ($skills as $skill) {
+            DB::table('provider_skills')->insert(['provider_profile_id' => $profile->id, 'name' => $skill, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        AppNotification::providerApplicationSubmitted($request->user()->id);
         DB::table('audit_logs')->insert([
             'user_id'=>$request->user()->id,'action'=>'provider.application.submitted',
             'auditable_type'=>ProviderProfile::class,'auditable_id'=>$profile->id,
             'new_values'=>json_encode($profile->only(array_keys($data))),'ip_address'=>$request->ip(),'created_at'=>now(),'updated_at'=>now(),
         ]);
-        return response()->json(['data'=>$profile],201);
+        return response()->json(['data'=>array_merge($profile->toArray(),['skills_list'=>$skills]),'popup'=>'provider_application_submitted'],201);
     }
     public function mine(Request $request)
     {
@@ -77,7 +86,8 @@ class ProviderController extends Controller
             'province'=>['nullable','string','max:100'],
             'area'=>['nullable','string','max:100'],
             'service_radius_km'=>['nullable','integer','min:1','max:500'],
-            'skills'=>['nullable','string','max:1000'],
+            'skills'=>['nullable'],
+            'skills.*'=>['string','max:100'],
             'languages'=>['nullable','array','max:20'],
             'languages.*'=>['string','max:50'],
             'experience_years'=>['nullable','integer','min:0','max:70'],
@@ -85,8 +95,16 @@ class ProviderController extends Controller
             'latitude'=>['nullable','numeric','between:-90,90'],
             'longitude'=>['nullable','numeric','between:-180,180'],
         ]);
+        $skills = array_key_exists('skills', $data) ? AuthController::normalizeSkills($data['skills']) : null;
+        if ($skills !== null) $data['skills'] = $skills ? implode(', ', $skills) : null;
         $profile->update($data);
-        return response()->json(['data'=>$profile]);
+        if ($skills !== null) {
+            DB::table('provider_skills')->where('provider_profile_id', $profile->id)->delete();
+            foreach ($skills as $skill) {
+                DB::table('provider_skills')->insert(['provider_profile_id' => $profile->id, 'name' => $skill, 'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+        return response()->json(['data'=>array_merge($profile->fresh()->toArray(),['skills_list'=>$skills ?? []])]);
     }
     public function domain(Request $request)
     {
@@ -168,6 +186,22 @@ class ProviderController extends Controller
             'gardener' => 'gardener', 'mali' => 'gardener', 'مالی' => 'gardener',
             'labour' => 'labour-helper', 'labor' => 'labour-helper', 'mazdoor' => 'labour-helper', 'مزدور' => 'labour-helper',
             'pest control' => 'pest-control', 'spray' => 'pest-control',
+            'mechanic' => 'mechanic', 'mistri mechanic' => 'mechanic', 'مکینک' => 'mechanic',
+            'car mechanic' => 'car-mechanic', 'gari wala' => 'car-mechanic', 'گاڑی والا' => 'car-mechanic',
+            'motorcycle mechanic' => 'motorcycle-mechanic', 'bike mechanic' => 'motorcycle-mechanic', 'موٹر سائیکل مکینک' => 'motorcycle-mechanic',
+            'driver' => 'driver', 'ڈرائیور' => 'driver',
+            'cook' => 'cook', 'bawarchi' => 'cook', 'khana pakana' => 'cook', 'باورچی' => 'cook',
+            'tailor' => 'tailor', 'darzi' => 'tailor', 'درزی' => 'tailor',
+            'barber' => 'barber', 'hajjam' => 'barber', 'nai' => 'barber', 'حجام' => 'barber', 'نائی' => 'barber',
+            'beautician' => 'beautician', 'parlour' => 'beautician', 'بیوٹیشن' => 'beautician',
+            'tutor' => 'tutor', 'teacher' => 'tutor', 'ustad' => 'tutor', 'استاد' => 'tutor',
+            'mobile repair' => 'mobile-repair', 'mobile wala' => 'mobile-repair', 'موبائل مرمت' => 'mobile-repair',
+            'computer repair' => 'computer-repair', 'computer wala' => 'computer-repair', 'کمپیوٹر مرمت' => 'computer-repair',
+            'packers' => 'packers-and-movers', 'movers' => 'packers-and-movers', 'shifting' => 'packers-and-movers',
+            'decorator' => 'event-decorator', 'decoration' => 'event-decorator', 'ڈیکوریٹر' => 'event-decorator',
+            'steel fixer' => 'steel-fixer', 'sariya' => 'steel-fixer', 'سریا' => 'steel-fixer',
+            'maid' => 'house-maid', 'kaam wali' => 'house-maid', 'ملازمہ' => 'house-maid',
+            'guard' => 'security-guard', 'chowkidar' => 'security-guard', 'چوکیدار' => 'security-guard',
         ];
     }
 
@@ -207,7 +241,13 @@ class ProviderController extends Controller
             $slug = $aliases[$service] ?? str_replace(' ', '-', $service);
             $query->where(function ($where) use ($slug, $service) {
                 $where->where('categories.slug', $slug)
-                    ->orWhere('categories.name', 'like', '%'.$service.'%');
+                    ->orWhere('categories.name', 'like', '%'.$service.'%')
+                    ->orWhere('provider_profiles.skills', 'like', '%'.$service.'%')
+                    ->orWhereExists(function ($exists) use ($service) {
+                        $exists->select(DB::raw(1))->from('provider_skills')
+                            ->whereColumn('provider_skills.provider_profile_id', 'provider_profiles.id')
+                            ->where('provider_skills.name', 'like', '%'.$service.'%');
+                    });
             });
         }
 
@@ -220,7 +260,15 @@ class ProviderController extends Controller
             foreach ($aliases as $alias => $slug) {
                 if (str_contains($remaining, ' '.$alias.' ')) {
                     if ($service === '') {
-                        $query->where('categories.slug', $slug);
+                        $query->where(function ($where) use ($slug, $alias) {
+                            $where->where('categories.slug', $slug)
+                                ->orWhere('provider_profiles.skills', 'like', '%'.$alias.'%')
+                                ->orWhereExists(function ($exists) use ($alias) {
+                                    $exists->select(DB::raw(1))->from('provider_skills')
+                                        ->whereColumn('provider_skills.provider_profile_id', 'provider_profiles.id')
+                                        ->where('provider_skills.name', 'like', '%'.$alias.'%');
+                                });
+                        });
                     }
                     $remaining = str_replace(' '.$alias.' ', ' ', $remaining);
                     break;
@@ -263,7 +311,8 @@ class ProviderController extends Controller
             'provider_profiles.business_name', 'provider_profiles.description',
             'provider_profiles.province', 'provider_profiles.city', 'provider_profiles.area',
             'provider_profiles.service_radius_km', 'provider_profiles.experience_years',
-            'provider_profiles.indicative_rate', 'provider_profiles.languages',
+            'provider_profiles.indicative_rate', 'provider_profiles.languages', 'provider_profiles.skills',
+            DB::raw("(SELECT GROUP_CONCAT(name, ', ') FROM provider_skills WHERE provider_skills.provider_profile_id = provider_profiles.id) as skills_list"),
         ];
         $ratingSelect = [
             DB::raw("(SELECT ROUND(AVG(rating),1) FROM reviews WHERE reviews.provider_id = users.id AND reviews.moderation_status = 'approved' AND reviews.deleted_at IS NULL) as rating_average"),
@@ -330,7 +379,7 @@ class ProviderController extends Controller
             ->where('provider_profiles.is_active', true)
             ->where('categories.is_active', true)
             ->whereNull('provider_profiles.deleted_at')
-            ->first(['provider_profiles.id','users.id as user_id','users.name','categories.name as category','categories.slug as category_slug','provider_profiles.business_name','provider_profiles.description','provider_profiles.province','provider_profiles.city','provider_profiles.area','provider_profiles.service_radius_km','provider_profiles.experience_years','provider_profiles.indicative_rate','provider_profiles.languages']);
+            ->first(['provider_profiles.id','users.id as user_id','users.name','categories.name as category','categories.slug as category_slug','provider_profiles.business_name','provider_profiles.description','provider_profiles.province','provider_profiles.city','provider_profiles.area','provider_profiles.service_radius_km','provider_profiles.experience_years','provider_profiles.indicative_rate','provider_profiles.languages','provider_profiles.skills',DB::raw("(SELECT GROUP_CONCAT(name, ', ') FROM provider_skills WHERE provider_skills.provider_profile_id = provider_profiles.id) as skills_list")]);
         return $profile ? response()->json(['data' => $profile]) : response()->json(['message' => 'Provider not found'], 404);
     }
 }

@@ -90,3 +90,12 @@
 - [x] Deployment/launch/backup docs merge, release signing documented (keystore repo se bahar)
 - [x] .gitignore mukammal (*.apk/*.aab/keystore/.env variants except examples/google-services.json/vendor/node_modules/build/dist), purani root v1.01 debug APK delete
 - [x] Backend tests: 21 passed (78 assertions), naye guest/approved-only/review-reject/alias/nearest/OTP-guard tests samet
+
+## Round 2 — Provider skills, notifications, AI bot (2026-12-27)
+- [x] Become a Provider duplicate page khatam; registration mein hi provider profile: main category, multiple skills (type + Add/Enter, chips), business name, experience, description
+- [x] Register par trilingual popup (Super Admin approval, takreeban 12 ghante) + backend notification record; admin approve/reject/changes par popup notification app open/login par ek dafa, phir list mein
+- [x] 73 trades/mazdoori categories English/Urdu/Roman naam + dummy images, migration + seeder se sync; Popular Services mein tamam categories (Show all), multi-skill provider har skill category mein listing
+- [x] Login/register fix: mobile kisi bhi format (+92/92/0, spaces/dashes) ya email se login, khali email masla hal, Use My Location registration form mein bhi
+- [x] Floating AI Service Assistant bot (free rule-based, koi paid API nahi): text + voice, English/Urdu/Roman Urdu, "mujhe plumber chahiye Lahore mein" par registered providers cards, registration/login/location/review guide
+- [x] Tests: backend 26 passed (131 assertions), frontend lint 0/0, build kamyab, E2E 13/13 asal backend ke sath
+- [ ] APK yahan Java network permission ki wajah se nahi banta; build-apk.bat repo root mein one-click PC build ke liye hai

@@ -62,6 +62,8 @@ test('customer registration succeeds through the real UI', async ({ page }) => {
   await page.getByLabel('City').fill('Lahore')
   await page.getByLabel('I consent to being contacted').check()
   await page.locator('form').getByRole('button', { name: 'Register', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Welcome!' })).toBeVisible()
+  await page.getByRole('button', { name: 'OK, understood' }).click()
   await expect(page).toHaveURL(/\/$/)
   await expect.poll(() => page.evaluate(() => Boolean(localStorage.getItem('token')))).toBe(true)
 })
@@ -90,4 +92,49 @@ test('home search exposes service dropdown, mic and province city area in order'
   await page.getByLabel('Province').fill('Punjab')
   await page.getByLabel('City').fill('Lahore')
   await page.getByLabel('Area').fill('Johar Town')
+})
+
+test('provider registration with multiple skills shows Super Admin popup', async ({ page }) => {
+  const mobile = `0301${String(Date.now()).slice(-7)}`
+  await page.goto('/login?mode=register&role=provider')
+  await page.getByLabel('Full name').fill('Browser Test Provider')
+  await page.getByLabel('Mobile number').fill(mobile)
+  await page.getByLabel('Password', { exact: true }).fill('StrongPassword123')
+  await page.getByLabel('Confirm password').fill('StrongPassword123')
+  await page.getByLabel('Your main service').selectOption('plumber')
+  const skillInput = page.getByLabel('Your skills')
+  await skillInput.fill('Pipe Fitting')
+  await page.getByRole('button', { name: 'Add skill' }).click()
+  await skillInput.fill('Water Pump Repair')
+  await skillInput.press('Enter')
+  await expect(page.locator('.skill-chip', { hasText: 'Pipe Fitting' })).toBeVisible()
+  await expect(page.locator('.skill-chip', { hasText: 'Water Pump Repair' })).toBeVisible()
+  await page.getByLabel('City').fill('Lahore')
+  await page.getByLabel('I consent to being contacted').check()
+  await page.locator('form').getByRole('button', { name: 'Register', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Application received!' })).toBeVisible()
+  await expect(page.getByText(/Super Admin/)).toBeVisible()
+  await expect(page.getByText(/12 hours/)).toBeVisible()
+  await page.getByRole('button', { name: 'OK, understood' }).click()
+  await expect(page).toHaveURL(/\/$/)
+})
+
+test('AI bot finds registered providers and guides in Roman Urdu', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Service Assistant' }).click()
+  const botInput = page.getByLabel(/Type or speak/)
+  await botInput.fill('mujhe plumber chahiye Lahore mein')
+  await page.getByRole('button', { name: 'Send' }).click()
+  await expect(page.getByText(/registered providers|koi registered provider nahi/i)).toBeVisible({ timeout: 15000 })
+  await botInput.fill('provider ke taur par register kaise karoon?')
+  await page.getByRole('button', { name: 'Send' }).click()
+  await expect(page.getByText(/Super Admin takreeban 12 ghante/)).toBeVisible({ timeout: 15000 })
+})
+
+test('popular services shows all trades categories', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: /Show all/ }).click()
+  for (const name of ['Mechanic', 'Driver', 'Cook', 'Tailor', 'Barber', 'Beautician', 'Tutor', 'Mobile Repair']) {
+    await expect(page.getByRole('button', { name: new RegExp(name) }).first()).toBeVisible()
+  }
 })

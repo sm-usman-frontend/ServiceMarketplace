@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BrowserRouter, NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom'
+import { BrowserRouter, NavLink, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { api, apiConfigError, clearAuthToken, getAuthToken, setAuthToken } from './services/api.js'
 import { FALLBACK_CATEGORIES, LOGO_SRC, catalogEntry, categoryImage, localizedCategoryName } from './data/serviceCatalog.js'
 import { PROVINCE_NAMES, areasForCity, citiesForProvince, findCity, findProvince, locationFromNominatim, nearestCity } from './data/pakistanLocations.js'
 import { bestVoiceParse } from './utils/voiceSearch.js'
+import ServiceBot from './components/ServiceBot.jsx'
 import './App.css'
 
 function LanguageSelector() {
@@ -20,6 +21,38 @@ function LanguageSelector() {
     <select className="form-select language-select" value={i18n.language} onChange={e => changeLanguage(e.target.value)} aria-label={t('language')}>
       <option value="en">English</option><option value="ur">اردو</option><option value="roman">Roman Urdu</option>
     </select>
+  )
+}
+
+
+function NotificationPopup() {
+  const { t, i18n } = useTranslation()
+  const [popup, setPopup] = useState(null)
+  useEffect(() => {
+    if (!getAuthToken()) return
+    let cancelled = false
+    api.get('/notifications/unread-popup')
+      .then((r) => { if (!cancelled && r.data.data) setPopup(r.data.data) })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+  if (!popup) return null
+  const language = ['en', 'ur', 'roman'].includes(i18n.language) ? i18n.language : 'en'
+  const title = popup.data?.title?.[language] || popup.data?.title?.en || t('notifications')
+  const message = popup.data?.message?.[language] || popup.data?.message?.en || ''
+  const close = async () => {
+    setPopup(null)
+    try { await api.patch(`/notifications/${popup.id}/read`) } catch { /* list mein phir bhi rahega */ }
+  }
+  return (
+    <div className="app-popup-backdrop" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="app-popup">
+        <div className="app-popup-icon" aria-hidden="true">{popup.type === 'provider_approved' ? '🎉' : '🔔'}</div>
+        <h2>{title}</h2>
+        <p>{message}</p>
+        <button type="button" className="btn btn-primary w-100" onClick={close}>{t('popupOk')}</button>
+      </div>
+    </div>
   )
 }
 
@@ -43,7 +76,7 @@ function Layout({ children }) {
           <nav className="desktop-nav" aria-label="Main navigation">
             <NavLink to="/">{t('find')}</NavLink>
             <NavLink to="/contractor">{t('contractor')}</NavLink>
-            <NavLink to="/provider/apply">{t('provider')}</NavLink>
+            <NavLink to="/login?mode=register&role=provider">{t('providerRegister')}</NavLink>
             {token ? <><NavLink to="/dashboard">{t('dashboard')}</NavLink><NavLink to="/notifications">{t('notifications')}</NavLink><button onClick={logout}>{t('logout')}</button></> : <NavLink to="/login">{t('login')}</NavLink>}
           </nav>
         </div>
@@ -58,6 +91,8 @@ function Layout({ children }) {
         <img className="footer-logo" src={LOGO_SRC} alt="" />
         <span>{t('footerNote')}</span>
       </footer>
+      <NotificationPopup />
+      <ServiceBot />
       <nav className="bottom-nav" aria-label="Mobile navigation">
         <NavLink to="/"><span className="nav-icon">⌂</span><span>{t('find')}</span></NavLink>
         <NavLink to="/contractor"><span className="nav-icon">◫</span><span>{t('contractor')}</span></NavLink>
@@ -136,6 +171,13 @@ function ProviderCard({ provider }) {
         <span className="status-chip">{provider.is_verified ? t('verifiedProvider') : t('registeredProvider')}</span>
       </div>
       {provider.description && <p className="provider-desc">{provider.description}</p>}
+      {(provider.skills_list || provider.skills) && (
+        <div className="skill-chips">
+          {String(provider.skills_list || provider.skills).split(',').map((skill) => skill.trim()).filter(Boolean).slice(0, 6).map((skill) => (
+            <span key={skill} className="skill-chip">{skill}</span>
+          ))}
+        </div>
+      )}
       <div className="provider-facts">
         {provider.distance_km != null && <span className="fact fact-distance">📍 {provider.distance_km} {t('kmAway')}</span>}
         {provider.experience_years != null && provider.experience_years !== '' && <span className="fact">{provider.experience_years} {t('yearsExperience')}</span>}
@@ -166,6 +208,7 @@ function SearchPage() {
   const [locating, setLocating] = useState(false)
   const [listening, setListening] = useState(false)
   const [reloadNonce, setReloadNonce] = useState(0)
+  const [showAllCategories, setShowAllCategories] = useState(false)
   const widenRef = useRef(false)
   const resultsRef = useRef(null)
   const isGuest = !getAuthToken()
@@ -490,7 +533,7 @@ function SearchPage() {
             <img src={LOGO_SRC} alt="" loading="lazy" />
             <span>{t('allServices')}</span>
           </button>
-          {categories.slice(0, 11).map((item) => (
+          {(showAllCategories ? categories : categories.slice(0, 11)).map((item) => (
             <button
               type="button"
               key={item.slug}
@@ -502,6 +545,13 @@ function SearchPage() {
             </button>
           ))}
         </div>
+        {categories.length > 11 && (
+          <div className="text-center mt-3">
+            <button type="button" className="btn btn-outline-primary" onClick={() => setShowAllCategories((value) => !value)}>
+              {showAllCategories ? t('showLessServices') : `${t('showAllServices')} (${categories.length})`}
+            </button>
+          </div>
+        )}
       </section>
 
       <section ref={resultsRef} className="results-section" aria-live="polite">
@@ -530,82 +580,188 @@ function SearchPage() {
 }
 
 function AuthPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
-  const [mode,setMode]=useState('login')
-  const [login,setLogin]=useState({mobile:'',password:''})
-  const [form, setForm] = useState({ name:'', mobile:'', email:'', password:'', password_confirmation:'', role:'customer', province:'', city:'', area:'', consent:false })
+  const [searchParams] = useSearchParams()
+  const [mode, setMode] = useState(searchParams.get('mode') === 'register' ? 'register' : 'login')
+  const [login, setLogin] = useState({ mobile: '', password: '' })
+  const [form, setForm] = useState({
+    name: '', mobile: '', email: '', password: '', password_confirmation: '',
+    role: searchParams.get('role') === 'provider' ? 'provider' : 'customer',
+    province: '', city: '', area: '', consent: false,
+    category_slug: '', business_name: '', description: '', experience_years: '',
+  })
+  const [skills, setSkills] = useState([])
+  const [skillInput, setSkillInput] = useState('')
+  const [categories, setCategories] = useState(FALLBACK_CATEGORIES)
   const [message, setMessage] = useState('')
-  const loginSubmit=async event=>{
-    event.preventDefault()
-    try {
-      const response=await api.post('/auth/login',login)
-      setAuthToken(response.data.token)
-      navigate('/')
-    } catch(error){
-        const responseErrors=error.response?.data?.errors
-        const firstError=responseErrors?Object.values(responseErrors).flat()[0]:null
-        setMessage(firstError||error.response?.data?.message||t('serverUnreachable'))
-    }
+  const [popup, setPopup] = useState(null)
+  const [locating, setLocating] = useState(false)
+
+  useEffect(() => {
+    api.get('/categories', { params: { locale: i18n.language } })
+      .then((r) => { if (Array.isArray(r.data.data) && r.data.data.length) setCategories(r.data.data) })
+      .catch(() => {})
+  }, [i18n.language])
+
+  const addSkill = () => {
+    const skill = skillInput.trim()
+    if (!skill) return
+    setSkills((current) => (current.some((item) => item.toLowerCase() === skill.toLowerCase()) ? current : [...current, skill].slice(0, 30)))
+    setSkillInput('')
   }
-  const register = async (event) => {
+
+  const useMyLocation = () => {
+    if (!navigator.geolocation) { setMessage(t('locationUnavailable')); return }
+    setLocating(true)
+    navigator.geolocation.getCurrentPosition(async (position) => {
+      const lat = position.coords.latitude
+      const lng = position.coords.longitude
+      let filled = null
+      try {
+        const controller = new AbortController()
+        const timeout = window.setTimeout(() => controller.abort(), 6000)
+        const response = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=14&accept-language=en`,
+          { signal: controller.signal, headers: { Accept: 'application/json' } },
+        )
+        window.clearTimeout(timeout)
+        if (response.ok) filled = locationFromNominatim((await response.json()).address)
+      } catch { filled = null }
+      if (filled && (filled.city || filled.province)) {
+        setForm((current) => ({ ...current, province: filled.province || '', city: filled.city || '', area: filled.area || '' }))
+        setMessage(t('locationFilled'))
+      } else {
+        const nearest = nearestCity(lat, lng)
+        if (nearest) setForm((current) => ({ ...current, province: nearest.province, city: nearest.city, area: '' }))
+        setMessage(t('locationNearestCity'))
+      }
+      setLocating(false)
+    }, (error) => {
+      setLocating(false)
+      setMessage(error?.code === 1 ? t('locationDenied') : t('locationUnavailable'))
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 })
+  }
+
+  const loginSubmit = async (event) => {
     event.preventDefault()
     try {
-      const response = await api.post('/auth/register', form)
+      const response = await api.post('/auth/login', { mobile: login.mobile.trim(), password: login.password })
       setAuthToken(response.data.token)
-      setMessage(t('registered'))
       navigate('/')
     } catch (error) {
-        const responseErrors=error.response?.data?.errors
-        const firstError=responseErrors?Object.values(responseErrors).flat()[0]:null
-        setMessage(firstError||error.response?.data?.message||t('serverUnreachable'))
+      const responseErrors = error.response?.data?.errors
+      const firstError = responseErrors ? Object.values(responseErrors).flat()[0] : null
+      setMessage(firstError || error.response?.data?.message || t('serverUnreachable'))
     }
   }
+
+  const register = async (event) => {
+    event.preventDefault()
+    const pendingSkill = skillInput.trim()
+    const allSkills = pendingSkill && !skills.some((item) => item.toLowerCase() === pendingSkill.toLowerCase())
+      ? [...skills, pendingSkill] : skills
+    try {
+      const response = await api.post('/auth/register', {
+        ...form,
+        email: form.email.trim() || undefined,
+        experience_years: form.experience_years === '' ? undefined : Number(form.experience_years),
+        skills: form.role === 'provider' ? allSkills : undefined,
+        locale: i18n.language,
+      })
+      setAuthToken(response.data.token)
+      setPopup(form.role === 'provider' ? 'provider' : 'customer')
+    } catch (error) {
+      const responseErrors = error.response?.data?.errors
+      const firstError = responseErrors ? Object.values(responseErrors).flat()[0] : null
+      setMessage(firstError || error.response?.data?.message || t('serverUnreachable'))
+    }
+  }
+
   return (
     <Layout>
+      {popup && (
+        <div className="app-popup-backdrop" role="dialog" aria-modal="true">
+          <div className="app-popup">
+            <div className="app-popup-icon" aria-hidden="true">{popup === 'provider' ? '📨' : '🎉'}</div>
+            <h2>{popup === 'provider' ? t('applicationSentTitle') : t('welcomeTitle')}</h2>
+            <p>{popup === 'provider' ? t('applicationSentMessage') : t('welcomeMessage')}</p>
+            <button type="button" className="btn btn-primary w-100" onClick={() => navigate('/')}>{t('popupOk')}</button>
+          </div>
+        </div>
+      )}
       <div className="form-card">
-        <div className="d-flex gap-2 mb-3"><button className="btn btn-outline-primary" type="button" onClick={()=>setMode('login')}>{t('login')}</button><button className="btn btn-outline-primary" type="button" onClick={()=>setMode('register')}>{t('register')}</button></div>
-        <h1>{mode==='login'?t('login'):t('register')}</h1>
+        <div className="d-flex gap-2 mb-3">
+          <button className={`btn ${mode === 'login' ? 'btn-primary' : 'btn-outline-primary'}`} type="button" onClick={() => setMode('login')}>{t('login')}</button>
+          <button className={`btn ${mode === 'register' ? 'btn-primary' : 'btn-outline-primary'}`} type="button" onClick={() => setMode('register')}>{t('register')}</button>
+        </div>
+        <h1>{mode === 'login' ? t('login') : t('register')}</h1>
         {message && <div className="alert alert-info">{message}</div>}
-        {mode==='login' ? (
+        {mode === 'login' ? (
           <form onSubmit={loginSubmit} className="row g-3">
-            <div className="col-md-6"><label className="form-label" htmlFor="loginMobile">{t('mobile')}</label><input id="loginMobile" type="tel" inputMode="tel" autoComplete="tel" className="form-control" required value={login.mobile} onChange={e=>setLogin({...login,mobile:e.target.value})}/></div>
-            <div className="col-md-6"><label className="form-label" htmlFor="loginPassword">{t('password')}</label><input id="loginPassword" type="password" autoComplete="current-password" className="form-control" required value={login.password} onChange={e=>setLogin({...login,password:e.target.value})}/></div>
+            <div className="col-md-6"><label className="form-label" htmlFor="loginMobile">{t('mobile')}</label><input id="loginMobile" type="text" inputMode="tel" autoComplete="username" className="form-control" required value={login.mobile} onChange={(e) => setLogin({ ...login, mobile: e.target.value })} /></div>
+            <div className="col-md-6"><label className="form-label" htmlFor="loginPassword">{t('password')}</label><input id="loginPassword" type="password" autoComplete="current-password" className="form-control" required value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} /></div>
             <div className="col-12"><button className="btn btn-primary" type="submit">{t('login')}</button></div>
           </form>
         ) : (
-        <form onSubmit={register} className="row g-3">
-          <div className="col-md-6"><label className="form-label" htmlFor="registerName">{t('name')}</label><input id="registerName" autoComplete="name" className="form-control" required value={form.name} onChange={e=>setForm({...form,name:e.target.value})} /></div>
-          <div className="col-md-6"><label className="form-label" htmlFor="registerMobile">{t('mobile')}</label><input id="registerMobile" type="tel" inputMode="tel" autoComplete="tel" className="form-control" required value={form.mobile} onChange={e=>setForm({...form,mobile:e.target.value})} /></div>
-          <div className="col-md-6"><label className="form-label" htmlFor="registerEmail">{t('emailOptional')}</label><input id="registerEmail" type="email" autoComplete="email" className="form-control" value={form.email} onChange={e=>setForm({...form,email:e.target.value})} /></div>
-          <div className="col-md-6"><label className="form-label" htmlFor="registerPassword">{t('password')}</label><input id="registerPassword" type="password" minLength="8" autoComplete="new-password" className="form-control" required value={form.password} onChange={e=>setForm({...form,password:e.target.value})} /></div>
-          <div className="col-md-6"><label className="form-label" htmlFor="registerConfirmation">{t('confirmPassword')}</label><input id="registerConfirmation" type="password" minLength="8" autoComplete="new-password" className="form-control" required value={form.password_confirmation} onChange={e=>setForm({...form,password_confirmation:e.target.value})} /></div>
-          <div className="col-md-4"><label className="form-label" htmlFor="registerRole">{t('role')}</label><select id="registerRole" className="form-select" value={form.role} onChange={e=>setForm({...form,role:e.target.value})}><option value="customer">{t('customer')}</option><option value="provider">{t('provider')}</option></select></div>
-          <LocationInputs cityRequired idPrefix="register" province={form.province} city={form.city} area={form.area} onChange={({province,city,area})=>setForm({...form,province,city,area})} /><div className="col-12 form-check ms-2"><input id="registrationConsent" type="checkbox" className="form-check-input" required checked={form.consent} onChange={e=>setForm({...form,consent:e.target.checked})}/><label className="form-check-label" htmlFor="registrationConsent">{t('consent')}</label></div>
-          <div className="col-12"><button className="btn btn-primary" type="submit">{t('register')}</button></div>
-        </form>
+          <form onSubmit={register} className="row g-3">
+            <div className="col-md-6"><label className="form-label" htmlFor="registerName">{t('name')}</label><input id="registerName" autoComplete="name" className="form-control" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+            <div className="col-md-6"><label className="form-label" htmlFor="registerMobile">{t('mobile')}</label><input id="registerMobile" type="tel" inputMode="tel" autoComplete="tel" className="form-control" required value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} /></div>
+            <div className="col-md-6"><label className="form-label" htmlFor="registerEmail">{t('emailOptional')}</label><input id="registerEmail" type="email" autoComplete="email" className="form-control" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
+            <div className="col-md-6"><label className="form-label" htmlFor="registerPassword">{t('password')}</label><input id="registerPassword" type="password" minLength="8" autoComplete="new-password" className="form-control" required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></div>
+            <div className="col-md-6"><label className="form-label" htmlFor="registerConfirmation">{t('confirmPassword')}</label><input id="registerConfirmation" type="password" minLength="8" autoComplete="new-password" className="form-control" required value={form.password_confirmation} onChange={(e) => setForm({ ...form, password_confirmation: e.target.value })} /></div>
+            <div className="col-md-6"><label className="form-label" htmlFor="registerRole">{t('role')}</label><select id="registerRole" className="form-select" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}><option value="customer">{t('customer')}</option><option value="provider">{t('providerRegister')}</option></select></div>
+            {form.role === 'provider' && (<>
+              <div className="col-md-6">
+                <label className="form-label" htmlFor="registerCategory">{t('mainService')}</label>
+                <select id="registerCategory" className="form-select" required value={form.category_slug} onChange={(e) => setForm({ ...form, category_slug: e.target.value })}>
+                  <option value="">--</option>
+                  {categories.map((category) => (
+                    <option key={category.slug} value={category.slug}>{localizedCategoryName(category, i18n.language)}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="col-md-6"><label className="form-label" htmlFor="registerBusiness">{t('businessNameOptional')}</label><input id="registerBusiness" className="form-control" value={form.business_name} onChange={(e) => setForm({ ...form, business_name: e.target.value })} /></div>
+              <div className="col-12">
+                <label className="form-label" htmlFor="registerSkill">{t('yourSkills')}</label>
+                <div className="skill-input-row">
+                  <input
+                    id="registerSkill"
+                    className="form-control"
+                    placeholder={t('skillsHint')}
+                    value={skillInput}
+                    onChange={(e) => setSkillInput(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSkill() } }}
+                  />
+                  <button type="button" className="btn btn-outline-primary" onClick={addSkill}>{t('addSkill')}</button>
+                </div>
+                {skills.length > 0 && (
+                  <div className="skill-chips mt-2">
+                    {skills.map((skill) => (
+                      <span key={skill} className="skill-chip">
+                        {skill}
+                        <button type="button" aria-label={`Remove ${skill}`} onClick={() => setSkills(skills.filter((item) => item !== skill))}>×</button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="col-md-6"><label className="form-label" htmlFor="registerExperience">{t('experienceOptional')}</label><input id="registerExperience" type="number" min="0" max="70" className="form-control" value={form.experience_years} onChange={(e) => setForm({ ...form, experience_years: e.target.value })} /></div>
+              <div className="col-12"><label className="form-label" htmlFor="registerDescription">{t('aboutYourWork')}</label><textarea id="registerDescription" className="form-control" rows="3" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
+            </>)}
+            <LocationInputs cityRequired idPrefix="register" province={form.province} city={form.city} area={form.area} onChange={({ province, city, area }) => setForm({ ...form, province, city, area })} />
+            <div className="col-12">
+              <button type="button" className="btn btn-location" onClick={useMyLocation} disabled={locating}>
+                📍 {locating ? t('locating') : t('useLocation')}
+              </button>
+            </div>
+            <div className="col-12 form-check ms-2"><input id="registrationConsent" type="checkbox" className="form-check-input" required checked={form.consent} onChange={(e) => setForm({ ...form, consent: e.target.checked })} /><label className="form-check-label" htmlFor="registrationConsent">{t('consent')}</label></div>
+            <div className="col-12"><button className="btn btn-primary" type="submit">{t('register')}</button></div>
+          </form>
         )}
       </div>
     </Layout>
   )
-}
-
-function ProviderApplyPage() {
-  const { t } = useTranslation()
-  const [categories,setCategories]=useState([])
-  const [form,setForm]=useState({category_id:'',description:'',province:'',city:'',area:'',business_name:'',skills:'',experience_years:'',service_radius_km:'',languages:['English','Urdu'],latitude:'',longitude:''})
-  const [message,setMessage]=useState('')
-  const [proposal,setProposal]=useState({name:'',subcategory:'',description:''})
-  useEffect(()=>{api.get('/categories').then(r=>setCategories(r.data.data)).catch(()=>{})},[])
-  const submit=async event=>{
-    event.preventDefault()
-    try { await api.post('/providers/apply', form); setMessage(t('applicationSubmitted')) } catch(error){setMessage(error.response?.data?.message||t('loginRequired'))}
-  }
-  const propose=async event=>{
-    event.preventDefault()
-    try{await api.post('/providers/category-proposals',proposal);setMessage(t('proposalSubmitted'))}catch(e){setMessage(e.response?.data?.message||t('loginRequired'))}
-  }
-  return <Layout><div className="form-card"><h1>{t('providerApplication')}</h1>{message&&<div className="alert alert-info">{message}</div>}<form onSubmit={submit} className="row g-3"><div className="col-md-6"><label className="form-label">{t('category')}</label><select className="form-select" required value={form.category_id} onChange={e=>setForm({...form,category_id:e.target.value})}><option value="">--</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></div><div className="col-md-6"><label className="form-label">{t('businessName')}</label><input className="form-control" value={form.business_name} onChange={e=>setForm({...form,business_name:e.target.value})}/></div><LocationInputs cityRequired idPrefix="apply" province={form.province} city={form.city} area={form.area} onChange={({province,city,area})=>setForm({...form,province,city,area})} /><div className="col-md-4"><label className="form-label">{t('languages')}</label><input className="form-control" value={(form.languages||[]).join(', ')} onChange={e=>setForm({...form,languages:e.target.value.split(',').map(v=>v.trim()).filter(Boolean)})}/></div><div className="col-md-4"><label className="form-label">{t('latitude')}</label><input type="number" step="0.0000001" className="form-control" value={form.latitude} onChange={e=>setForm({...form,latitude:e.target.value})}/></div><div className="col-md-4"><label className="form-label">{t('longitude')}</label><input type="number" step="0.0000001" className="form-control" value={form.longitude} onChange={e=>setForm({...form,longitude:e.target.value})}/></div><div className="col-md-4"><label className="form-label">{t('experience')}</label><input type="number" min="0" className="form-control" value={form.experience_years} onChange={e=>setForm({...form,experience_years:e.target.value})}/></div><div className="col-md-4"><label className="form-label">{t('serviceRadius')}</label><input type="number" min="1" className="form-control" value={form.service_radius_km} onChange={e=>setForm({...form,service_radius_km:e.target.value})}/></div><div className="col-md-4"><label className="form-label">{t('skills')}</label><input className="form-control" value={form.skills} onChange={e=>setForm({...form,skills:e.target.value})}/></div><div className="col-12"><label className="form-label">{t('description')}</label><textarea className="form-control" required rows="4" value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></div><div className="col-12"><button className="btn btn-primary" type="submit">{t('submitApplication')}</button></div></form><hr/><h2>{t('proposeCategory')}</h2><form onSubmit={propose} className="row g-3"><div className="col-md-6"><label className="form-label">{t('categoryName')}</label><input className="form-control" required value={proposal.name} onChange={e=>setProposal({...proposal,name:e.target.value})}/></div><div className="col-md-6"><label className="form-label">{t('subcategoryOptional')}</label><input className="form-control" value={proposal.subcategory} onChange={e=>setProposal({...proposal,subcategory:e.target.value})}/></div><div className="col-12"><label className="form-label">{t('description')}</label><textarea className="form-control" value={proposal.description} onChange={e=>setProposal({...proposal,description:e.target.value})}/></div><div className="col-12"><button className="btn btn-outline-primary">{t('submitProposal')}</button></div></form></div></Layout>
 }
 
 function ContractorPage() {
@@ -663,6 +819,7 @@ function ProviderDetailPage() {
       </div>
     </div>
     <p className="mt-3">{provider.description}</p>
+    {(provider.skills_list||provider.skills)&&<><h2>{t('yourSkills')}</h2><div className="skill-chips">{String(provider.skills_list||provider.skills).split(',').map(skill=>skill.trim()).filter(Boolean).map(skill=><span key={skill} className="skill-chip">{skill}</span>)}</div></>}
     <div className="provider-facts">
       {provider.experience_years!=null&&provider.experience_years!==''&&<span className="fact">{provider.experience_years} {t('yearsExperience')}</span>}
       {provider.indicative_rate&&<span className="fact">{t('indicativeRate')}: Rs. {provider.indicative_rate}</span>}
@@ -800,7 +957,9 @@ function NotificationsPage() {
   const load=()=>api.get('/notifications').then(r=>setNotifications(r.data.data||[])).catch(()=>setNotifications([]))
   useEffect(()=>load(),[])
   const markRead=async id=>{await api.patch(`/notifications/${id}/read`);load()}
-  return <Layout><h1>{t('notifications')}</h1>{notifications.length===0?<p>{t('noNotifications')}</p>:notifications.map(n=><article className="provider-card mb-2" key={n.id}><p>{n.type}</p>{!n.read_at&&<button className="btn btn-sm btn-primary" onClick={()=>markRead(n.id)}>{t('markRead')}</button>}</article>)}</Layout>
+  const { i18n }=useTranslation()
+  const language=['en','ur','roman'].includes(i18n.language)?i18n.language:'en'
+  return <Layout><h1>{t('notifications')}</h1>{notifications.length===0?<p>{t('noNotifications')}</p>:notifications.map(n=><article className="provider-card mb-2" key={n.id}><h3>{n.data?.title?.[language]||n.data?.title?.en||n.type}</h3><p>{n.data?.message?.[language]||n.data?.message?.en||''}</p>{!n.read_at&&<button className="btn btn-sm btn-primary" onClick={()=>markRead(n.id)}>{t('markRead')}</button>}</article>)}</Layout>
 }
 function NotificationPreferencesPage() {
   const { t }=useTranslation()
@@ -1080,5 +1239,5 @@ function SplashOverlay() {
 }
 
 export default function App() {
-  return <><SplashOverlay/><BrowserRouter><Routes><Route path="/" element={<SearchPage/>}/><Route path="/login" element={<AuthPage/>}/><Route path="/provider/apply" element={<ProviderApplyPage/>}/><Route path="/provider/activate" element={<ProviderActivationPage/>}/><Route path="/providers/:id" element={<ProviderDetailPage/>}/><Route path="/contractor" element={<ContractorPage/>}/><Route path="/office" element={<OfficePage/>}/><Route path="/admin" element={<AdminPage/>}/><Route path="/dashboard" element={<DashboardPage/>}/><Route path="/notifications" element={<NotificationsPage/>}/><Route path="/notification-preferences" element={<NotificationPreferencesPage/>}/><Route path="/otp" element={<OtpPage/>}/><Route path="/password/reset" element={<PasswordResetPage/>}/><Route path="/media" element={<MediaPage/>}/><Route path="/account/delete" element={<AccountDeletionPage/>}/></Routes></BrowserRouter></>
+  return <><SplashOverlay/><BrowserRouter><Routes><Route path="/" element={<SearchPage/>}/><Route path="/login" element={<AuthPage/>}/><Route path="/provider/apply" element={<Navigate to="/login?mode=register&role=provider" replace />}/><Route path="/provider/activate" element={<ProviderActivationPage/>}/><Route path="/providers/:id" element={<ProviderDetailPage/>}/><Route path="/contractor" element={<ContractorPage/>}/><Route path="/office" element={<OfficePage/>}/><Route path="/admin" element={<AdminPage/>}/><Route path="/dashboard" element={<DashboardPage/>}/><Route path="/notifications" element={<NotificationsPage/>}/><Route path="/notification-preferences" element={<NotificationPreferencesPage/>}/><Route path="/otp" element={<OtpPage/>}/><Route path="/password/reset" element={<PasswordResetPage/>}/><Route path="/media" element={<MediaPage/>}/><Route path="/account/delete" element={<AccountDeletionPage/>}/></Routes></BrowserRouter></>
 }

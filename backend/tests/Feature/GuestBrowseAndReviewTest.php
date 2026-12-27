@@ -24,10 +24,12 @@ class GuestBrowseAndReviewTest extends TestCase
             DB::table('roles')->insert(['name' => $role, 'display_name' => ucfirst($role),
                 'created_at' => now(), 'updated_at' => now()]);
         }
-        $this->categoryId = DB::table('categories')->insertGetId([
-            'name' => 'Plumber', 'slug' => 'plumber', 'sort_order' => 1, 'is_active' => true,
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
+        // Round-2 migration categories pehle se sync kar deti hai.
+        $this->categoryId = DB::table('categories')->where('slug', 'plumber')->value('id')
+            ?? DB::table('categories')->insertGetId([
+                'name' => 'Plumber', 'slug' => 'plumber', 'sort_order' => 1, 'is_active' => true,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
         $this->providerUser = $this->makeUser('Provider One', '03001000001', 'provider');
         $this->approvedProfileId = $this->makeProfile($this->providerUser, 'approved', true, 31.5204, 74.3587);
         // Pending + inactive providers must never appear in guest browse.

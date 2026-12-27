@@ -75,10 +75,30 @@ Route::prefix('v1')->group(function () {
         Route::post('/admin/staff', [AdminController::class, 'assignStaff']);
         Route::delete('/admin/staff/{staff}', [AdminController::class, 'removeStaff']);
         Route::get('/notifications', function (Request $request) {
-            return response()->json(['data'=>DB::table('notifications')
+            $page = DB::table('notifications')
                 ->where('notifiable_type',\App\Models\User::class)
                 ->where('notifiable_id',$request->user()->id)
-                ->latest()->paginate(20)]);
+                ->latest()->paginate(20);
+            $page->getCollection()->transform(function ($row) {
+                $row->data = json_decode($row->data, true);
+                return $row;
+            });
+            return response()->json($page);
+        });
+        // Latest unread popup notification (approval waghera): app open/login
+        // par ek dafa show hota hai, close par read mark ho jata hai.
+        Route::get('/notifications/unread-popup', function (Request $request) {
+            $rows = DB::table('notifications')
+                ->where('notifiable_type',\App\Models\User::class)
+                ->where('notifiable_id',$request->user()->id)
+                ->whereNull('read_at')->latest()->limit(10)->get();
+            foreach ($rows as $row) {
+                $data = json_decode($row->data, true);
+                if (!empty($data['popup'])) {
+                    return response()->json(['data' => ['id' => $row->id, 'type' => $row->type, 'data' => $data, 'created_at' => $row->created_at]]);
+                }
+            }
+            return response()->json(['data' => null]);
         });
         Route::patch('/notifications/{notification}/read', function (Request $request, string $notification) {
             DB::table('notifications')->where('id',$notification)

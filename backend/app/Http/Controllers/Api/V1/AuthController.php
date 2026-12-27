@@ -4,17 +4,42 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use App\Models\{User, CustomerProfile};
+use App\Models\{User, CustomerProfile, ProviderProfile};
+use App\Support\AppNotification;
 use Illuminate\Support\Facades\{DB, Hash};
 use Illuminate\Validation\Rules\Password;
 
 class AuthController extends Controller
 {
+    /** Normalize Pakistani mobiles: +92 300-1234567 / 923001234567 -> 03001234567. */
+    public static function normalizeMobile(?string $mobile): string
+    {
+        $digits = preg_replace('/[^0-9]/', '', (string) $mobile);
+        if (str_starts_with($digits, '92') && strlen($digits) === 12) $digits = '0' . substr($digits, 2);
+        return $digits;
+    }
+
+    /** Accept skills as array or comma-separated text; return clean unique list. */
+    public static function normalizeSkills($skills): array
+    {
+        if (is_string($skills)) $skills = explode(',', $skills);
+        if (!is_array($skills)) return [];
+        $clean = [];
+        foreach ($skills as $skill) {
+            $skill = trim((string) $skill);
+            if ($skill !== '' && mb_strlen($skill) <= 100) $clean[mb_strtolower($skill)] = $skill;
+        }
+        return array_values(array_slice($clean, 0, 30));
+    }
+
     public function register(Request $request)
     {
+        // Normalize before validation so duplicates/login match however typed.
+        $request->merge(['mobile' => self::normalizeMobile($request->input('mobile'))]);
+        if ($request->input('email') === '') $request->merge(['email' => null]);
         $data = $request->validate([
             'name' => ['required','string','max:100'],
-            'mobile' => ['required','string','max:20','unique:users,mobile'],
+            'mobile' => ['required','string','min:10','max:20','unique:users,mobile'],
             'password' => ['required','confirmed',Password::min(8)],
             'role' => ['required','in:customer,provider'],
             'city' => ['required','string','max:100'],
@@ -22,33 +47,85 @@ class AuthController extends Controller
             'area' => ['nullable','string','max:100'],
             'email' => ['nullable','email','max:150','unique:users,email'],
             'consent' => ['accepted'],
+            'locale' => ['nullable','in:en,ur,roman'],
+            // Provider profile (registration ke sath hi mukammal profile).
+            'category_id' => ['nullable','integer','exists:categories,id'],
+            'category_slug' => ['nullable','string','max:100','exists:categories,slug'],
+            'business_name' => ['nullable','string','max:150'],
+            'description' => ['nullable','string','max:3000'],
+            'skills' => ['nullable'],
+            'skills.*' => ['string','max:100'],
+            'experience_years' => ['nullable','integer','min:0','max:70'],
+            'service_radius_km' => ['nullable','integer','min:1','max:500'],
+            'languages' => ['nullable','array','max:20'],
+            'languages.*' => ['string','max:50'],
+            'latitude' => ['nullable','numeric','between:-90,90'],
+            'longitude' => ['nullable','numeric','between:-180,180'],
         ]);
-        $user = DB::transaction(function () use ($data) {
+        if ($data['role'] === 'provider' && empty($data['category_id']) && empty($data['category_slug'])) {
+            return response()->json(['message' => 'Please select your main service category', 'errors' => ['category_id' => ['Please select your main service category']]], 422);
+        }
+        $skills = self::normalizeSkills($data['skills'] ?? []);
+        $locale = $data['locale'] ?? 'en';
+        $result = DB::transaction(function () use ($data, $skills, $locale) {
             $user = User::create([
                 'name' => $data['name'],
                 'email' => $data['email'] ?? preg_replace('/[^0-9]/','',(string)$data['mobile']).'@mobile.local',
                 'mobile' => $data['mobile'],
                 'password' => Hash::make($data['password']),
-                'preferred_locale' => 'en',
+                'preferred_locale' => $locale,
             ]);
             $roleId = DB::table('roles')->where('name', $data['role'])->value('id');
             if ($roleId) DB::table('role_user')->insert(['role_id' => $roleId, 'user_id' => $user->id]);
+            $profile = null;
             if ($data['role'] === 'customer') {
                 CustomerProfile::create(['user_id' => $user->id, 'province' => $data['province'] ?? null, 'city' => $data['city'], 'area' => $data['area'] ?? null]);
+                AppNotification::welcome($user->id);
+            } else {
+                $categoryId = $data['category_id'] ?? DB::table('categories')->where('slug', $data['category_slug'])->value('id');
+                $profile = ProviderProfile::create([
+                    'user_id' => $user->id,
+                    'category_id' => $categoryId,
+                    'business_name' => $data['business_name'] ?? $data['name'],
+                    'description' => $data['description'] ?? '',
+                    'province' => $data['province'] ?? null,
+                    'city' => $data['city'],
+                    'area' => $data['area'] ?? null,
+                    'skills' => $skills ? implode(', ', $skills) : null,
+                    'languages' => $data['languages'] ?? ['English', 'Urdu'],
+                    'experience_years' => $data['experience_years'] ?? null,
+                    'service_radius_km' => $data['service_radius_km'] ?? 10,
+                    'latitude' => $data['latitude'] ?? null,
+                    'longitude' => $data['longitude'] ?? null,
+                    'application_status' => 'pending_review',
+                    'is_active' => false,
+                ]);
+                foreach ($skills as $skill) {
+                    DB::table('provider_skills')->insert(['provider_profile_id' => $profile->id, 'name' => $skill, 'created_at' => now(), 'updated_at' => now()]);
+                }
+                AppNotification::providerApplicationSubmitted($user->id);
             }
             DB::table('consent_records')->insert([
                 'user_id'=>$user->id,'purpose'=>'account_registration','version'=>'1',
-                'locale'=>'en','ip_address'=>request()->ip(),'accepted_at'=>now(),'created_at'=>now(),'updated_at'=>now(),
+                'locale'=>$locale,'ip_address'=>request()->ip(),'accepted_at'=>now(),'created_at'=>now(),'updated_at'=>now(),
             ]);
-            return $user;
+            return [$user, $profile];
         });
-        return response()->json(['token' => $user->createToken('web')->plainTextToken, 'user' => $user], 201);
+        [$user, $profile] = $result;
+        return response()->json([
+            'token' => $user->createToken('web')->plainTextToken,
+            'user' => $user,
+            'provider_profile' => $profile ? array_merge($profile->toArray(), ['skills_list' => $skills]) : null,
+            'popup' => $data['role'] === 'provider' ? 'provider_application_submitted' : 'welcome',
+        ], 201);
     }
 
     public function login(Request $request)
     {
         $data = $request->validate(['mobile' => ['required','string'], 'password' => ['required','string']]);
-        $user = User::where('mobile', $data['mobile'])->first();
+        $identifier = trim($data['mobile']);
+        $user = User::where('mobile', self::normalizeMobile($identifier))
+            ->orWhere('email', $identifier)->first();
         if (! $user || ! Hash::check($data['password'], $user->password)) {
             return response()->json(['message' => 'Invalid mobile number or password'], 422);
         }
