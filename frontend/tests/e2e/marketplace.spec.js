@@ -334,3 +334,18 @@ test('provider dashboard: dynamic stats, availability, profile edit; guest redir
   await expect(page.getByText(/Profile saved|Profile save ho gayi/)).toBeVisible()
   await expect(page.locator('.dash-skill', { hasText: 'Water Tank Cleaning' })).toBeVisible()
 })
+
+test('round10 notifications: guest sees login prompt not white screen, registered user sees list', async ({ page, request }) => {
+  await page.goto('/notifications')
+  await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible()
+  await expect(page.getByText('Please login first')).toBeVisible()
+  const mobile = `0301${String(Date.now()).slice(-7)}`
+  const registered = await request.post('http://127.0.0.1:8000/api/v1/auth/register', {
+    data: { name: 'Round10 Customer', mobile, password: 'StrongPassword123', password_confirmation: 'StrongPassword123', role: 'customer', city: 'Lahore', consent: true },
+  })
+  expect(registered.ok()).toBeTruthy()
+  await page.evaluate((token) => localStorage.setItem('token', token), (await registered.json()).token)
+  await page.goto('/notifications')
+  await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible()
+  await expect(page.getByText(/Welcome to ServiceMarketplace|No notifications/)).toBeVisible()
+})

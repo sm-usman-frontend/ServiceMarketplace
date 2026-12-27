@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BrowserRouter, NavLink, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { api, apiConfigError, clearAuthToken, getAuthToken, setAuthToken } from './services/api.js'
+import { api, apiConfigError, clearAuthToken, currentServerAddress, getAuthToken, isNativeApp, normalizeServerAddress, saveServerAddress, setAuthToken, testServerConnection } from './services/api.js'
 import { FALLBACK_CATEGORIES, LOGO_SRC, catalogEntry, categoryImage, localizedCategoryName } from './data/serviceCatalog.js'
 import { PROVINCE_NAMES, areasForCity, citiesForProvince, findCity, findProvince, locationFromNominatim, nearestCity } from './data/pakistanLocations.js'
 import { bestVoiceParse } from './utils/voiceSearch.js'
@@ -116,8 +116,8 @@ function Layout({ children }) {
           </nav>
         </div>
       </header>
-      {apiConfigError && <ServerAddressBanner />}
-      <main className="page-content">{children}</main>
+      <ServerAddressSettings />
+      <main className="page-content"><ErrorBoundary message={t('pageError')} retryLabel={t('retry')} homeLabel={t('backToHome')}>{children}</ErrorBoundary></main>
       <footer className="app-footer">
         <img className="footer-logo" src={LOGO_SRC} alt="" />
         <span>{t('footerNote')}</span>
@@ -134,25 +134,70 @@ function Layout({ children }) {
   )
 }
 
-function ServerAddressBanner() {
+class ErrorBoundary extends Component {
+  constructor(props) { super(props); this.state = { failed: false } }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch() { /* white screen ki jagah neeche wala message */ }
+  render() {
+    if (!this.state.failed) return this.props.children
+    return (
+      <div className="form-card text-center" role="alert">
+        <h1>⚠️</h1>
+        <p>{this.props.message}</p>
+        <div className="d-flex gap-2 justify-content-center flex-wrap">
+          <button type="button" className="btn btn-primary" onClick={() => this.setState({ failed: false })}>{this.props.retryLabel}</button>
+          <button type="button" className="btn btn-outline-primary" onClick={() => { window.location.href = '/' }}>{this.props.homeLabel}</button>
+        </div>
+      </div>
+    )
+  }
+}
+
+function ServerAddressSettings({ alwaysOpen = false }) {
   const { t } = useTranslation()
-  const [address, setAddress] = useState('')
-  const [message, setMessage] = useState('')
-  const save = () => {
-    const value = address.trim().replace(/\/+$/, '')
-    if (!/^https?:\/\/[^\s]+$/.test(value)) { setMessage(t('serverAddressInvalid')); return }
-    try { localStorage.setItem('apiBaseUrl', value) } catch { /* ignore */ }
-    window.location.reload()
+  const [open, setOpen] = useState(alwaysOpen || Boolean(apiConfigError))
+  const [address, setAddress] = useState(currentServerAddress || '')
+  const [status, setStatus] = useState('')
+  const [busy, setBusy] = useState(false)
+  if (!isNativeApp && !apiConfigError) return null
+  const test = async () => {
+    if (!normalizeServerAddress(address)) { setStatus('invalid'); return }
+    setBusy(true); setStatus('testing')
+    const result = await testServerConnection(address)
+    setBusy(false)
+    setStatus(result.ok ? 'ok' : 'fail')
+  }
+  const save = async () => {
+    if (!normalizeServerAddress(address)) { setStatus('invalid'); return }
+    setBusy(true); setStatus('testing')
+    const result = await testServerConnection(address)
+    setBusy(false)
+    if (!result.ok) { setStatus('fail'); return }
+    saveServerAddress(address)
+    setStatus('saved')
+    window.setTimeout(() => window.location.reload(), 600)
   }
   return (
     <div className="config-banner" role="alert">
-      <strong>{t('serverAddressTitle')}</strong>
-      <div>{t('serverAddressText')}</div>
-      {message && <div>{message}</div>}
-      <div className="d-flex gap-2 mt-2">
-        <input className="form-control" placeholder="http://192.168.1.10:8000" value={address} onChange={(e) => setAddress(e.target.value)} inputMode="url" />
-        <button type="button" className="btn btn-primary" onClick={save}>{t('serverAddressSave')}</button>
-      </div>
+      <button type="button" className="btn btn-link p-0 fw-bold text-decoration-none" onClick={() => setOpen(!open)} aria-expanded={open}>
+        ⚙️ {t('serverAddressTitle')} {currentServerAddress ? `(${currentServerAddress})` : ''}
+      </button>
+      {open && (
+        <>
+          <div>{t('serverAddressText')}</div>
+          <div className="small mt-1">{t('serverAddressHelp')}</div>
+          <div className="d-flex gap-2 mt-2 flex-wrap">
+            <input className="form-control" style={{ minWidth: 220, flex: 1 }} placeholder="http://192.168.1.10:8000" value={address} onChange={(e) => setAddress(e.target.value)} inputMode="url" aria-label={t('serverAddressTitle')} />
+            <button type="button" className="btn btn-outline-primary" onClick={test} disabled={busy}>{t('serverTest')}</button>
+            <button type="button" className="btn btn-primary" onClick={save} disabled={busy}>{t('serverAddressSave')}</button>
+          </div>
+          {status === 'testing' && <div className="mt-2">⏳ {t('serverTesting')}</div>}
+          {status === 'ok' && <div className="mt-2 text-success fw-bold">🟢 {t('serverConnected')}</div>}
+          {status === 'saved' && <div className="mt-2 text-success fw-bold">🟢 {t('serverSaved')}</div>}
+          {status === 'fail' && <div className="mt-2 text-danger fw-bold">🔴 {t('serverNotConnected')}</div>}
+          {status === 'invalid' && <div className="mt-2 text-danger fw-bold">🔴 {t('serverAddressInvalid')}</div>}
+        </>
+      )}
     </div>
   )
 }
@@ -707,7 +752,7 @@ function AuthPage() {
     } catch (error) {
       const responseErrors = error.response?.data?.errors
       const firstError = responseErrors ? Object.values(responseErrors).flat()[0] : null
-      setMessage(firstError || error.response?.data?.message || t('serverUnreachable'))
+      setMessage(firstError || error.response?.data?.message || t('serverNotConnected'))
     }
   }
 
@@ -745,6 +790,7 @@ function AuthPage() {
           </div>
         </div>
       )}
+      <ServerAddressSettings alwaysOpen={Boolean(apiConfigError)} />
       <div className="form-card">
         <h1>{mode === 'login' ? t('login') : t('register')}</h1>
         {message && <div className="alert alert-info">{message}</div>}
@@ -1220,14 +1266,58 @@ function DashboardPage() {
   )
 }
 function NotificationsPage() {
-  const { t }=useTranslation()
-  const [notifications,setNotifications]=useState([])
-  const load=()=>api.get('/notifications').then(r=>setNotifications(r.data.data||[])).catch(()=>setNotifications([]))
-  useEffect(()=>load(),[])
-  const markRead=async id=>{await api.patch(`/notifications/${id}/read`);load()}
-  const { i18n }=useTranslation()
-  const language=['en','ur','roman'].includes(i18n.language)?i18n.language:'en'
-  return <Layout><h1>{t('notifications')}</h1>{notifications.length===0?<p>{t('noNotifications')}</p>:notifications.map(n=><article className="provider-card mb-2" key={n.id}><h3>{n.data?.title?.[language]||n.data?.title?.en||n.type}</h3><p>{n.data?.message?.[language]||n.data?.message?.en||''}</p>{!n.read_at&&<button className="btn btn-sm btn-primary" onClick={()=>markRead(n.id)}>{t('markRead')}</button>}</article>)}</Layout>
+  const { t, i18n } = useTranslation()
+  const navigate = useNavigate()
+  const [notifications, setNotifications] = useState([])
+  const [state, setState] = useState(() => (getAuthToken() ? 'loading' : 'guest'))
+  const language = ['en', 'ur', 'roman'].includes(i18n.language) ? i18n.language : 'en'
+  const load = useCallback(() => {
+    if (!getAuthToken()) return
+    api.get('/notifications')
+      .then((r) => {
+        const rows = Array.isArray(r.data?.data) ? r.data.data : []
+        setNotifications(rows.filter(Boolean))
+        setState('ready')
+      })
+      .catch((error) => setState(error?.response?.status === 401 ? 'guest' : 'error'))
+  }, [])
+  useEffect(() => { load() }, [load])
+  const markRead = async (id) => {
+    try { await api.patch(`/notifications/${id}/read`) } catch { /* list waisi rahegi */ }
+    load()
+  }
+  const textOf = (value, fallback) => {
+    if (!value) return fallback
+    if (typeof value === 'string') return value
+    return value[language] || value.en || fallback
+  }
+  return (
+    <Layout>
+      <h1>{t('notifications')}</h1>
+      {state === 'loading' && <p>{t('loading')}</p>}
+      {state === 'guest' && (
+        <div className="form-card text-center">
+          <p>{t('loginRequired')}</p>
+          <button type="button" className="btn btn-primary" onClick={() => navigate('/login')}>{t('login')}</button>
+        </div>
+      )}
+      {state === 'error' && (
+        <div className="form-card text-center" role="alert">
+          <p>🔴 {t('serverNotConnected')}</p>
+          <button type="button" className="btn btn-primary" onClick={() => { setState('loading'); load() }}>{t('retry')}</button>
+        </div>
+      )}
+      {state === 'ready' && (notifications.length === 0
+        ? <p>{t('noNotifications')}</p>
+        : notifications.map((n) => (
+          <article className="provider-card mb-2" key={n.id}>
+            <h3>{textOf(n.data?.title, n.type || t('notifications'))}</h3>
+            <p>{textOf(n.data?.message, '')}</p>
+            {!n.read_at && <button type="button" className="btn btn-sm btn-primary" onClick={() => markRead(n.id)}>{t('markRead')}</button>}
+          </article>
+        )))}
+    </Layout>
+  )
 }
 function NotificationPreferencesPage() {
   const { t }=useTranslation()

@@ -161,3 +161,9 @@
 - [x] Reviews section stars ke sath, inline jawab; customer dashboard: meri requests status ke sath, completed par review, notifications
 - [x] Pending provider ko pending approval note wazeh, approved ko live note; teeno languages, mobile responsive
 - [x] Tests: backend 55 passed (416 assertions, naye 5 Round9 dashboard tests), frontend lint 0/0, build kamyab, E2E 19/19 asal backend ke sath (provider dashboard stats/availability/profile edit + guest login redirect samet)
+
+## Round 10 — Phone login + notifications white screen fix, v1.03 (2026-12-28)
+- [x] Notifications page: guest ko login prompt, API fail par wazeh message + retry, data shape safe; poori app par ErrorBoundary, white screen khatam
+- [x] Phone login: server address setting hamesha native app mein (banner + login screen), connection test button green/red, save sirf connected address, ghalat/purana address badalne ka rasta, saaf Roman Urdu/Urdu/English hidayat (same WiFi, serve --host=0.0.0.0)
+- [x] Version 1.03 / versionCode 103 (package, Android, iOS), workflow Node 24 + artifact ServiceMarketplace-v1.03-debug.apk
+- Tests: backend 55 passed, lint 0/0, build kamyab, E2E 20/20

@@ -1,8 +1,8 @@
 @echo off
 setlocal EnableExtensions
-title ServiceMarketplace v1.02 - Debug APK Builder
+title ServiceMarketplace v1.03 - Debug APK Builder
 rem =====================================================================
-rem  ServiceMarketplace v1.02 (versionCode 102) - one-click DEBUG APK
+rem  ServiceMarketplace v1.03 (versionCode 103) - one-click DEBUG APK
 rem
 rem  Kahan rakhen: is file ko project ROOT mein rakhen, yani us folder
 rem  mein jahan "frontend" folder hai (maslan C:\xampp\htdocs\ServiceMarketplace)
@@ -25,10 +25,10 @@ set "ROOT=%~dp0"
 set "FRONTEND=%ROOT%frontend"
 set "ANDROID_DIR=%FRONTEND%\android"
 set "APK_SRC=%ANDROID_DIR%\app\build\outputs\apk\debug\app-debug.apk"
-set "APK_OUT=%ROOT%ServiceMarketplace-v1.02-debug.apk"
+set "APK_OUT=%ROOT%ServiceMarketplace-v1.03-debug.apk"
 
 echo.
-echo === ServiceMarketplace v1.02 debug APK build shuru ===
+echo === ServiceMarketplace v1.03 debug APK build shuru ===
 echo Project root: %ROOT%
 echo.
 

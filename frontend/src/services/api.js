@@ -91,6 +91,31 @@ if (apiConfigError) {
   console.error(`[ServiceMarketplace] ${apiConfigError}`)
 }
 
+export const isNativeApp = isNative
+export const currentServerAddress = apiBaseUrl ? apiBaseUrl.replace(/\/api\/v1$/, '') : ''
+export function normalizeServerAddress(raw) {
+  const valid = validateBaseUrl(raw)
+  return valid ? valid.replace(/\/api\/v1$/, '') : null
+}
+export function saveServerAddress(raw) {
+  const valid = validateBaseUrl(raw)
+  if (!valid) return null
+  try { localStorage.setItem('apiBaseUrl', valid.replace(/\/api\/v1$/, '')) } catch { /* ignore */ }
+  return valid
+}
+export async function testServerConnection(raw) {
+  const valid = validateBaseUrl(raw)
+  if (!valid) return { ok: false, reason: 'invalid' }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 8000)
+  try {
+    const response = await fetch(`${valid}/health`, { signal: controller.signal, headers: { Accept: 'application/json' } })
+    return { ok: response.ok, reason: response.ok ? 'ok' : `http-${response.status}` }
+  } catch {
+    return { ok: false, reason: 'unreachable' }
+  } finally { clearTimeout(timer) }
+}
+
 export const api = axios.create({
   // Placeholder host is never contacted: the request interceptor below
   // rejects first when apiBaseUrl is null.
