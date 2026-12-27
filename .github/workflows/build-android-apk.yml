@@ -36,9 +36,9 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
       - name: Rename APK
-        run: cp frontend/android/app/build/outputs/apk/debug/app-debug.apk ServiceMarketplace-v1.02-debug.apk
+        run: cp frontend/android/app/build/outputs/apk/debug/app-debug.apk ServiceMarketplace-v1.03-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ServiceMarketplace-v1.02-debug-apk
-          path: ServiceMarketplace-v1.02-debug.apk
+          name: ServiceMarketplace-v1.03-debug-apk
+          path: ServiceMarketplace-v1.03-debug.apk
           retention-days: 30
