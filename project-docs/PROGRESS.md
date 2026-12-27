@@ -136,3 +136,11 @@
 - [x] Admin login error alag: wrong credentials vs server unreachable (verify kiya)
 - [x] Tests: backend 42 passed (322 assertions, naye Round6 tests: 9-char test password se command + verify line + login, 8 se chhota reject, panel change 9-char accept), frontend lint 0/0, build kamyab, E2E 17/17 asal backend ke sath (command se Admin07 bana kar /admin login samet)
 - [ ] APK yahan Java network permission ki wajah se nahi banta; build-apk.bat repo root mein one-click PC build ke liye hai
+
+## Round 7 — Duplicate mobile par Super Admin setup fix (2026-12-27)
+- [x] Masla: create-admin par UniqueConstraintViolationException (duplicate mobile) — mobile par pehle se account tha aur command sirf email se match karti thi, naya insert mobile unique par takra gaya
+- [x] create-super-admin ab username (case-insensitive), email aur normalized mobile (03/+92/92 ek hi) teeno se existing account dhoondhta hai; ek account mile to usi ko update karke Super Admin bana deta hai (name/username/email/mobile/password/status/role), duplicate nahi banta
+- [x] Username/email/mobile alag alag accounts par hon to crash ki jagah wazeh CONFLICT error, koi change nahi, password/hash kabhi print nahi
+- [x] ADMIN LOGIN READY: username Admin07 verify line barkarar; command dobara chalane par bhi idempotent
+- [x] Tests: backend 47 passed (366 assertions, naye 5 Round7 tests: existing mobile promote + Admin07 login, +92 mobile promote, email-typo account reuse, conflict wazeh error, fresh + idempotent), frontend lint 0/0, build kamyab, E2E 17/17 asal backend ke sath (existing-mobile account ko command se Super Admin bana kar /admin login samet; bot test selector strict-mode fix)
+- [ ] APK yahan Java network permission ki wajah se nahi banta; build-apk.bat repo root mein one-click PC build ke liye hai

@@ -125,7 +125,7 @@ test('AI bot finds registered providers and guides in Roman Urdu', async ({ page
   const botInput = page.getByLabel(/Type or speak/)
   await botInput.fill('mujhe plumber chahiye Lahore mein')
   await page.getByRole('button', { name: 'Send' }).click()
-  await expect(page.getByText(/registered providers|koi registered provider nahi/i)).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText(/registered providers|koi registered provider nahi/i).first()).toBeVisible({ timeout: 15000 })
   await botInput.fill('provider ke taur par register kaise karoon?')
   await page.getByRole('button', { name: 'Send' }).click()
   await expect(page.getByText(/Super Admin takreeban 12 ghante/)).toBeVisible({ timeout: 15000 })
