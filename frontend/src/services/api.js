@@ -1,9 +1,160 @@
 import axios from 'axios'
+import { Capacitor } from '@capacitor/core'
+
+/**
+ * API base URL resolution (fix round 1.02).
+ *
+ * Priority:
+ *   1. VITE_API_BASE_URL (build-time env) — always wins when valid.
+ *   2. A previously saved localStorage "apiBaseUrl" override, but ONLY when
+ *      it is a valid https URL, or (in dev builds only) an http URL pointing
+ *      at a private/LAN host. Anything else — including the old
+ *      http://127.0.0.1:8000 fallback that broke the Android app — is
+ *      ignored and removed from storage.
+ *   3. Fallback: web builds use the relative "/api/v1" (proxy-friendly:
+ *      Vite dev proxy / hosting rewrite). Native (Capacitor) builds have no
+ *      safe relative fallback, so a missing env is a clear configuration
+ *      error instead of silently calling the phone itself.
+ */
+
+const isNative = Capacitor.isNativePlatform()
+const isDev = Boolean(import.meta.env.DEV)
+
+function isPrivateOrLocalHost(hostname) {
+  const host = String(hostname || '').toLowerCase()
+  if (host === 'localhost' || host.endsWith('.local')) return true
+  if (/^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host)) return true
+  const match = host.match(/^172\.(\d{1,3})\./)
+  return Boolean(match && Number(match[1]) >= 16 && Number(match[1]) <= 31)
+}
+
+/** Returns a normalized base URL (…/api/v1) or null when not acceptable. */
+function validateBaseUrl(raw) {
+  if (!raw || typeof raw !== 'string') return null
+  const value = raw.trim()
+  if (!value) return null
+  let url
+  try {
+    url = new URL(value)
+  } catch {
+    return null
+  }
+  if (url.protocol === 'https:') {
+    // https is always acceptable (production API, staging, tunnels).
+  } else if (url.protocol === 'http:' && isDev && isPrivateOrLocalHost(url.hostname)) {
+    // Plain http only for local/LAN development, never in a release build
+    // (Android/iOS block cleartext traffic anyway).
+  } else {
+    return null
+  }
+  let path = url.pathname.replace(/\/+$/, '')
+  if (!/\/api\/v1$/.test(path)) path = `${path}/api/v1`
+  return `${url.origin}${path}`
+}
+
+function readStoredOverride() {
+  let stored = null
+  try {
+    stored = localStorage.getItem('apiBaseUrl')
+  } catch {
+    return null
+  }
+  if (!stored) return null
+  const valid = validateBaseUrl(stored)
+  if (!valid) {
+    // Stale/invalid override (e.g. the old 127.0.0.1 fallback): drop it so
+    // it can never hijack requests again.
+    try {
+      localStorage.removeItem('apiBaseUrl')
+    } catch {
+      /* storage unavailable */
+    }
+    return null
+  }
+  return valid
+}
+
+const envBaseUrl = validateBaseUrl(import.meta.env.VITE_API_BASE_URL)
+const overrideBaseUrl = envBaseUrl ? null : readStoredOverride()
+
+export const apiBaseUrl = envBaseUrl || overrideBaseUrl || (isNative ? null : '/api/v1')
+
+/**
+ * Non-null when the app cannot possibly reach an API (native build without
+ * VITE_API_BASE_URL). The UI shows this as a clear configuration message.
+ */
+export const apiConfigError = apiBaseUrl
+  ? null
+  : 'API server is not configured for this app build. Set VITE_API_BASE_URL to the live https API URL (for example https://api.yourdomain.com/api/v1) and rebuild.'
+
+if (apiConfigError) {
+  console.error(`[ServiceMarketplace] ${apiConfigError}`)
+}
 
 export const api = axios.create({
-  baseURL: localStorage.getItem('apiBaseUrl') || import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1',
-  timeout: 10000,
+  // Placeholder host is never contacted: the request interceptor below
+  // rejects first when apiBaseUrl is null.
+  baseURL: apiBaseUrl || 'https://api-not-configured.invalid/api/v1',
+  timeout: 15000,
   headers: { Accept: 'application/json' },
 })
-const token = localStorage.getItem('token')
-if (token) api.defaults.headers.common.Authorization = `Bearer ${token}`
+
+export function setAuthToken(token) {
+  if (token) {
+    try {
+      localStorage.setItem('token', token)
+    } catch {
+      /* storage unavailable */
+    }
+    api.defaults.headers.common.Authorization = `Bearer ${token}`
+  }
+}
+
+export function clearAuthToken() {
+  try {
+    localStorage.removeItem('token')
+  } catch {
+    /* storage unavailable */
+  }
+  delete api.defaults.headers.common.Authorization
+}
+
+export function getAuthToken() {
+  try {
+    return localStorage.getItem('token')
+  } catch {
+    return null
+  }
+}
+
+const existingToken = getAuthToken()
+if (existingToken) api.defaults.headers.common.Authorization = `Bearer ${existingToken}`
+
+api.interceptors.request.use((config) => {
+  if (!apiBaseUrl) {
+    const error = new Error(apiConfigError)
+    error.code = 'API_NOT_CONFIGURED'
+    return Promise.reject(error)
+  }
+  // Always read the freshest token so login/logout take effect immediately.
+  const token = getAuthToken()
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  } else if (config.headers?.Authorization) {
+    delete config.headers.Authorization
+  }
+  return config
+})
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    // Expired/revoked token: clear it so the UI falls back to guest mode
+    // instead of failing every request. Never force a redirect — guests
+    // are allowed to browse.
+    if (error?.response?.status === 401 && getAuthToken()) {
+      clearAuthToken()
+    }
+    return Promise.reject(error)
+  },
+)

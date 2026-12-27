@@ -36,8 +36,11 @@ class OtpController extends Controller
                 'template'=>'otp','purpose'=>$data['purpose'],'user_id'=>DB::table('users')->where('mobile',$data['mobile'])->value('id'),
             ]);
         }
-        $response=['message'=>'Demo OTP sent locally','expires_in'=>600];
-        if (config('app.env')==='local') $response['demo_otp']=$code;
+        $response=['message'=>'OTP sent','expires_in'=>600];
+        // Demo OTP is exposed only when explicitly enabled AND never in production.
+        if (config('app.demo_otp_enabled') && in_array(config('app.env'),['local','testing'],true)) {
+            $response['demo_otp']=$code;
+        }
         $response['delivery']=['sms'=>$smsDelivered,'email'=>$emailDelivered];
         return response()->json($response);
     }

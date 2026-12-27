@@ -49,8 +49,10 @@
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Used to show nearby service providers and calculate distance.</string>
+	<string>ServiceMarketplace qareebi service providers dikhane aur faasla calculate karne ke liye aap ki location use karta hai. / Used to show nearby service providers and calculate distance.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Used only when voice search is selected.</string>
+	<string>ServiceMarketplace sirf tab microphone use karta hai jab aap voice search chunein. / Used only when you choose voice search.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>ServiceMarketplace voice search ke liye aap ki awaaz ko text mein badalta hai. / Used to turn your voice into text for voice search.</string>
 </dict>
 </plist>

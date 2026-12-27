@@ -46,3 +46,17 @@ Base URL: `http://127.0.0.1:8000/api/v1`
 
 Private provider phone/contact fields are never returned by public provider endpoints.
 Contact unlocking requires authorized admin approval when `contact_unlock_manual_approval=true`, which is the seeded default.
+
+## Guest browse (v1.02, no auth required)
+- `GET /categories`, `GET /subcategories` - public catalogue
+- `GET /locations` - distinct province/city/area values from approved, active listings
+- `GET /providers` - approved + active only. Filters: `service`/`category` (dropdown value or typed text, Roman Urdu/Urdu/English aliases e.g. `nal`, `bijli`, `نل`), `province`, `city`, `area`, `search`/`q` (free text or voice transcript; service alias + city/area tokens detected, stop-words ignored), `lat`+`lng` (nearest first, `distance_km` returned), `radius`, `per_page` (max 50)
+- `GET /providers/{id}` - single approved + active provider
+- `GET /providers/{id}/reviews` - approved reviews only, reviewer first name only
+
+Public provider responses never include mobile/email or exact latitude/longitude;
+coordinates are used server-side for distance sorting only.
+
+## Review/comment eligibility (v1.02)
+- `POST /reviews` requires Sanctum auth (guest = 401), the `customer` role,
+  and the customer's own `completed` service request. One review per request.

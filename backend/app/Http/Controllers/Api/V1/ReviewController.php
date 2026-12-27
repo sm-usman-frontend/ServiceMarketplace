@@ -9,15 +9,39 @@ use App\Models\Review;
 
 class ReviewController extends Controller
 {
+    /** Guest browse: approved reviews of a live provider, no private fields. */
+    public function publicForProvider(int $provider)
+    {
+        $live=DB::table('provider_profiles')->where('id',$provider)
+            ->where('application_status','approved')->where('is_active',true)
+            ->whereNull('deleted_at')->first(['user_id']);
+        abort_unless($live,404,'Provider not found');
+        $reviews=DB::table('reviews')->join('users','users.id','=','reviews.customer_id')
+            ->where('reviews.provider_id',$live->user_id)
+            ->where('reviews.moderation_status','approved')
+            ->whereNull('reviews.deleted_at')->latest('reviews.created_at')
+            ->paginate(20,['reviews.id','reviews.rating','reviews.comment','reviews.provider_response','reviews.created_at','users.name as customer_name']);
+        $reviews->getCollection()->transform(function ($review) {
+            $review->customer_name=explode(' ',trim((string)$review->customer_name))[0];
+            return $review;
+        });
+        return response()->json($reviews);
+    }
+
     public function store(Request $request)
     {
+        // Server-side: only a registered customer may review/comment (guests get 401 from auth:sanctum).
+        $isCustomer=DB::table('role_user')->join('roles','roles.id','=','role_user.role_id')
+            ->where('role_user.user_id',$request->user()->id)->where('roles.name','customer')->exists();
+        abort_unless($isCustomer,403,'A customer account is required to review');
         $data=$request->validate([
             'service_request_id'=>['required','integer','exists:service_requests,id'],
             'rating'=>['required','integer','min:1','max:5'],
             'comment'=>['nullable','string','max:3000'],
         ]);
         $requestRecord=DB::table('service_requests')->where('id',$data['service_request_id'])->first();
-        if (!$requestRecord || $requestRecord->customer_id!==$request->user()->id || $requestRecord->status!=='completed') {
+        if (!$requestRecord || $requestRecord->customer_id!==$request->user()->id
+            || $requestRecord->provider_id===$request->user()->id || $requestRecord->status!=='completed') {
             return response()->json(['message'=>'This interaction is not eligible for review'],403);
         }
         if (Review::where('service_request_id',$data['service_request_id'])->exists()) {

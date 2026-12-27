@@ -1,5 +1,13 @@
-:root { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: #18304f; background: #f4f7fb; }
-html,body,#root { width:100%; max-width:100%; overflow-x:hidden; }
-body { margin:0; min-width:320px; min-height:100vh; overscroll-behavior-x:none; }
-button, input, select { font: inherit; }
-*:focus-visible { outline: 3px solid #75b8ff; outline-offset: 2px; }
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Noto Nastaliq Urdu", "Noto Sans Arabic", sans-serif;
+  color: #16324a;
+  background: #f2f7f9;
+}
+html, body, #root { width: 100%; max-width: 100%; overflow-x: hidden; }
+body { margin: 0; min-width: 320px; min-height: 100vh; overscroll-behavior-x: none; }
+button, input, select, textarea { font: inherit; }
+img { max-width: 100%; }
+*:focus-visible { outline: 3px solid #35a7b2; outline-offset: 2px; }
+/* Urdu (RTL) reads better with a little more line height. */
+html[dir="rtl"] body { line-height: 1.7; }

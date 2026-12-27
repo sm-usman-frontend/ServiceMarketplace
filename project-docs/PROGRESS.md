@@ -78,3 +78,15 @@
 - [x] Android debug APK build verification
 - [x] Capacitor iOS native project scaffold
 - [x] Android/iOS application name and bundle identifiers configured
+
+## v1.02 — Backend + hosting fix round (2026-12-27)
+- [x] Guest browse public endpoints (categories, subcategories, locations, providers, provider detail, approved reviews) baghair auth
+- [x] Listing sirf approved + active (inactive category bhi hidden); private contact/exact coordinates public response mein nahi, coordinates sirf server-side distance ke liye
+- [x] Search: service/city/area/province filters + Roman Urdu/Urdu/English aliases (nal/bijli/نل...), voice-style messy text se service+city detect, lat/lng par nearest sort + radius
+- [x] Review/comment sirf authenticated customer (server-side role check), apni completed service request par; guest 401
+- [x] Hosting-ready: production env example (APP_DEBUG=false, DEMO_OTP_ENABLED=false, FRONTEND_URL, CORS origins Capacitor samet, SANCTUM_STATEFUL_DOMAINS, SESSION_SECURE_COOKIE=true), CORS env-driven
+- [x] Demo OTP production guard: sirf DEMO_OTP_ENABLED=true + local/testing env par, production mein kabhi nahi
+- [x] Dynamic robots.txt + sitemap.xml env URLs (FRONTEND_URL/APP_URL) se
+- [x] Deployment/launch/backup docs merge, release signing documented (keystore repo se bahar)
+- [x] .gitignore mukammal (*.apk/*.aab/keystore/.env variants except examples/google-services.json/vendor/node_modules/build/dist), purani root v1.01 debug APK delete
+- [x] Backend tests: 21 passed (78 assertions), naye guest/approved-only/review-reject/alias/nearest/OTP-guard tests samet

@@ -54,6 +54,12 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    // Public website URL (sitemap/canonical links); set to the real domain at launch.
+    'frontend_url' => env('FRONTEND_URL', env('APP_URL', 'http://localhost')),
+
+    // Local demo OTP in API responses. Must stay false in production.
+    'demo_otp_enabled' => (bool) env('DEMO_OTP_ENABLED', false),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

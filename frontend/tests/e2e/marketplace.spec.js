@@ -43,10 +43,10 @@ test('account deletion page renders', async ({ page }) => {
 
 test('login page accepts invalid credentials and shows clear feedback', async ({ page }) => {
   await page.goto('/login')
-  await expect(page.getByRole('heading', { name: 'Register / Login' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Login / Register' })).toBeVisible()
   await page.getByLabel('Mobile number').fill('03001230000')
   await page.getByLabel('Password').fill('wrong-password')
-  await page.locator('form').getByRole('button', { name: 'Register / Login', exact: true }).click()
+  await page.locator('form').getByRole('button', { name: 'Login / Register', exact: true }).click()
   await expect(page.getByText(/Invalid mobile number or password|Unable to reach server/i)).toBeVisible()
 })
 
@@ -66,15 +66,28 @@ test('customer registration succeeds through the real UI', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => Boolean(localStorage.getItem('token')))).toBe(true)
 })
 
-test('home search exposes province city area and all categories', async ({ page }) => {
+test('home search exposes service dropdown, mic and province city area in order', async ({ page }) => {
   await page.goto('/')
+  // Top service field: dropdown + free type, mic icon sath mein.
+  const service = page.getByLabel('Which service do you need?')
+  await expect(service).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Search by voice' })).toBeVisible()
+  await service.click()
+  await expect(page.getByRole('option', { name: /All Services/ })).toBeVisible()
+  // All Services select karne par "All User" selected nahi hona chahiye.
+  await page.getByRole('option', { name: /All Services/ }).click()
+  await expect(service).toHaveValue('')
+  await expect(page.getByText('All User')).toHaveCount(0)
+  // Duplicate lower field aur Search/Clear buttons nahi hone chahiye.
+  await expect(page.getByLabel('Category')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Search', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Clear', exact: true })).toHaveCount(0)
+  // Location order Province > City > Area, live search type karte hi.
   await expect(page.getByLabel('Province')).toBeVisible()
   await expect(page.getByLabel('City')).toBeVisible()
   await expect(page.getByLabel('Area')).toBeVisible()
-  await expect(page.getByLabel('Category')).toBeVisible()
-  await page.getByLabel('Search service or skill').fill('plumber')
+  await service.fill('plumber')
   await page.getByLabel('Province').fill('Punjab')
   await page.getByLabel('City').fill('Lahore')
   await page.getByLabel('Area').fill('Johar Town')
-  await page.getByRole('button', { name: 'Search', exact: true }).click()
 })

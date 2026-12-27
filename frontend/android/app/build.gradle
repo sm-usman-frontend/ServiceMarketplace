@@ -1,5 +1,26 @@
 apply plugin: 'com.android.application'
 
+// ---------------------------------------------------------------------------
+// Release signing (optional, local only — NEVER commit a keystore or passwords)
+// Copy android/keystore.properties.example to android/keystore.properties and
+// fill in your own keystore details to sign release builds with your key.
+// If keystore.properties (or the keystore file it points to) is missing, the
+// release build falls back to the debug key so local testing still works;
+// such an APK is NOT suitable for Play Store / public distribution.
+// See android/SIGNING.md for the full one-time setup.
+// ---------------------------------------------------------------------------
+def keystorePropsFile = rootProject.file("keystore.properties")
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystoreProps.load(new FileInputStream(keystorePropsFile))
+}
+def releaseStoreFile = keystoreProps['storeFile'] ? rootProject.file(keystoreProps['storeFile']) : null
+def hasReleaseKeystore = releaseStoreFile != null && releaseStoreFile.exists() &&
+        keystoreProps['storePassword'] && keystoreProps['keyAlias'] && keystoreProps['keyPassword']
+if (!hasReleaseKeystore) {
+    println "ServiceMarketplace: android/keystore.properties not found/incomplete - release build will use DEBUG signing (local testing only). See android/SIGNING.md."
+}
+
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
 def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
 def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
@@ -13,8 +34,8 @@ android {
     defaultConfig {
         applicationId "com.servicemarketplace.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 101
-        versionName "1.01"
+        versionCode 102
+        versionName "1.02"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,10 +43,27 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (hasReleaseKeystore) {
+                storeFile releaseStoreFile
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
     buildTypes {
+        debug {
+            // Debug-only cleartext HTTP is enabled in src/debug/AndroidManifest.xml
+            // + src/debug/res/xml/network_security_config.xml. Release stays HTTPS-only.
+            debuggable true
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // Real keystore if android/keystore.properties exists, else debug key.
+            signingConfig hasReleaseKeystore ? signingConfigs.release : signingConfigs.debug
         }
     }
 }

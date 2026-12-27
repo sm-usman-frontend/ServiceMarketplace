@@ -25,7 +25,7 @@ class ApiHealthTest extends TestCase
 
     public function test_demo_otp_can_be_requested_and_verified(): void
     {
-        config(['app.env' => 'local']);
+        config(['app.env' => 'local', 'app.demo_otp_enabled' => true]);
         $send=$this->postJson('/api/v1/otp/send',['mobile'=>'03001234567','purpose'=>'registration']);
         $send->assertOk()->assertJsonStructure(['message','expires_in','demo_otp']);
 
@@ -68,7 +68,7 @@ class ApiHealthTest extends TestCase
     {
         $user=User::create(['name'=>'Reset User','email'=>'reset@example.test','mobile'=>'03003333333','password'=>Hash::make('oldpassword'),'preferred_locale'=>'en']);
 
-        config(['app.env'=>'local']);
+        config(['app.env'=>'local','app.demo_otp_enabled'=>true]);
         $send=$this->postJson('/api/v1/otp/send',['mobile'=>$user->mobile,'purpose'=>'password_reset'])->assertOk();
         $code=$send->json('demo_otp');
         $this->postJson('/api/v1/otp/verify',['mobile'=>$user->mobile,'purpose'=>'password_reset','code'=>$code])->assertOk();

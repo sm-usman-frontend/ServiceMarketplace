@@ -21,8 +21,11 @@ Route::prefix('v1')->group(function () {
             'id'=>$item->id,'category_id'=>$item->category_id,'slug'=>$item->slug,'name'=>$item->translated_name ?: $item->name,
         ])]);
     });
+    // Guest browse (no auth): categories, locations, approved providers, approved reviews.
+    Route::get('/locations', [ProviderController::class, 'locations']);
     Route::get('/providers', [ProviderController::class, 'index']);
-    Route::get('/providers/{provider}', [ProviderController::class, 'show']);
+    Route::get('/providers/{provider}', [ProviderController::class, 'show'])->whereNumber('provider');
+    Route::get('/providers/{provider}/reviews', [ReviewController::class, 'publicForProvider'])->whereNumber('provider');
     Route::post('/auth/register', [AuthController::class, 'register']);
     Route::post('/auth/login', [AuthController::class, 'login']);
     Route::post('/auth/password/reset', [AuthController::class, 'resetPassword']);

@@ -140,96 +140,197 @@ class ProviderController extends Controller
         });
         return $this->domain(request());
     }
+    /** Roman Urdu / Urdu / English service aliases -> category slug. */
+    private function serviceAliases(): array
+    {
+        return [
+            'plumber' => 'plumber', 'nal' => 'plumber', 'nalkay' => 'plumber', 'pipe' => 'plumber',
+            'پلمبر' => 'plumber', 'نل' => 'plumber', 'پائپ' => 'plumber',
+            'electrician' => 'electrician', 'bijli' => 'electrician', 'bijli wala' => 'electrician',
+            'electrical' => 'electrician', 'بجلی' => 'electrician', 'الیکٹریشن' => 'electrician',
+            'ac' => 'ac-technician', 'a/c' => 'ac-technician', 'air conditioner' => 'ac-technician',
+            'ac technician' => 'ac-technician', 'cooling' => 'ac-technician',
+            'ای سی' => 'ac-technician', 'اے سی' => 'ac-technician',
+            'carpenter' => 'carpenter', 'lakri' => 'carpenter', 'بڑھئی' => 'carpenter', 'لکڑی' => 'carpenter',
+            'painter' => 'painter', 'rang' => 'painter', 'rang wala' => 'painter',
+            'پینٹر' => 'painter', 'رنگ' => 'painter',
+            'mason' => 'mason', 'raj mistri' => 'mason', 'مستری' => 'mason',
+            'cleaner' => 'house-cleaner', 'cleaning' => 'house-cleaner', 'safai' => 'house-cleaner',
+            'house cleaner' => 'house-cleaner', 'صفائی' => 'house-cleaner',
+            'solar' => 'solar-installer', 'solar installer' => 'solar-installer', 'سولر' => 'solar-installer',
+            'cctv' => 'cctv-installer', 'camera' => 'cctv-installer', 'کیمرہ' => 'cctv-installer',
+            'welder' => 'welder', 'welding' => 'welder', 'ویلڈر' => 'welder',
+            'tile' => 'tile-fixer', 'tiles' => 'tile-fixer', 'ٹائل' => 'tile-fixer',
+            'fridge' => 'refrigerator-repair', 'refrigerator' => 'refrigerator-repair', 'فریج' => 'refrigerator-repair',
+            'washing machine' => 'washing-machine-repair', 'کپڑے دھونے کی مشین' => 'washing-machine-repair',
+            'generator' => 'generator-repair', 'جنریٹر' => 'generator-repair',
+            'pump' => 'water-pump-repair', 'motor pump' => 'water-pump-repair', 'پمپ' => 'water-pump-repair',
+            'gardener' => 'gardener', 'mali' => 'gardener', 'مالی' => 'gardener',
+            'labour' => 'labour-helper', 'labor' => 'labour-helper', 'mazdoor' => 'labour-helper', 'مزدور' => 'labour-helper',
+            'pest control' => 'pest-control', 'spray' => 'pest-control',
+        ];
+    }
+
+    private function normalizeSearch(string $text): string
+    {
+        $text = mb_strtolower(trim($text));
+        $text = preg_replace('/[^\p{L}\p{N}\/\s]+/u', ' ', $text) ?? $text;
+        return trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
+    }
+
+    /** Guest browse: approved + active providers only, no private contact/coords. */
     public function index(Request $request)
     {
-        $aliasMap=[
-            'plumber'=>'plumber','nal'=>'plumber','پلمبر'=>'plumber','نل'=>'plumber',
-            'electrician'=>'electrician','bijli'=>'electrician','میکانیک'=>'electrician','بجلی'=>'electrician','electrical'=>'electrician',
-            'ac'=>'ac-technician','a c'=>'ac-technician','air conditioner'=>'ac-technician','ac technician'=>'ac-technician','ای سی'=>'ac-technician',
-            'carpenter'=>'carpenter','lakri'=>'carpenter','بھڑئی'=>'carpenter',
-            'cleaner'=>'house-cleaner','cleaning'=>'house-cleaner','saaf'=>'house-cleaner',
-        ];
-        $categoryQuery=trim(strtolower((string)$request->query('category','')));
-        if ($categoryQuery !== '') {
-            $categoryQuery=$aliasMap[$categoryQuery] ?? $categoryQuery;
-        }
+        $request->validate([
+            'lat' => ['nullable', 'numeric', 'between:-90,90'],
+            'lng' => ['nullable', 'numeric', 'between:-180,180'],
+            'radius' => ['nullable', 'numeric', 'min:0', 'max:500'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+        $aliases = $this->serviceAliases();
         $query = DB::table('provider_profiles')
-            ->join('users','users.id','=','provider_profiles.user_id')
-            ->join('categories','categories.id','=','provider_profiles.category_id')
-            ->where('provider_profiles.application_status','approved')
-            ->where('provider_profiles.is_active',true)
-            ->whereNull('provider_profiles.deleted_at');
-        if ($request->filled('city')) $query->where('provider_profiles.city','like','%'.$request->string('city').'%');
-        if ($request->filled('province')) $query->where('provider_profiles.province','like','%'.$request->string('province').'%');
-        if ($request->filled('area')) $query->where('provider_profiles.area','like','%'.$request->string('area').'%');
-        if ($categoryQuery !== '') $query->where('categories.slug',$categoryQuery);
-        if ($request->filled('search')) {
-            $tokens=preg_split('/\s+/u',trim((string)$request->query('search'))) ?: [];
-            $query->where(function($where) use($tokens){
-                foreach(array_filter($tokens) as $token){
-                    $search='%'.$token.'%';
-                    $where->orWhere('categories.name','like',$search)
-                        ->orWhere('provider_profiles.business_name','like',$search)
-                        ->orWhere('provider_profiles.description','like',$search)
-                        ->orWhere('provider_profiles.skills','like',$search)
-                        ->orWhere('provider_profiles.city','like',$search)
-                        ->orWhere('provider_profiles.province','like',$search)
-                        ->orWhere('provider_profiles.area','like',$search);
-                }
+            ->join('users', 'users.id', '=', 'provider_profiles.user_id')
+            ->join('categories', 'categories.id', '=', 'provider_profiles.category_id')
+            ->where('provider_profiles.application_status', 'approved')
+            ->where('provider_profiles.is_active', true)
+            ->where('categories.is_active', true)
+            ->whereNull('provider_profiles.deleted_at')
+            ->whereNull('categories.deleted_at');
+
+        if ($request->filled('province')) $query->where('provider_profiles.province', 'like', '%'.$request->string('province').'%');
+        if ($request->filled('city')) $query->where('provider_profiles.city', 'like', '%'.$request->string('city').'%');
+        if ($request->filled('area')) $query->where('provider_profiles.area', 'like', '%'.$request->string('area').'%');
+
+        // Explicit service/category filter (dropdown value or typed text).
+        $service = $this->normalizeSearch((string) ($request->query('category') ?? $request->query('service') ?? ''));
+        if ($service !== '' && !in_array($service, ['all', 'all services', 'all users'], true)) {
+            $slug = $aliases[$service] ?? str_replace(' ', '-', $service);
+            $query->where(function ($where) use ($slug, $service) {
+                $where->where('categories.slug', $slug)
+                    ->orWhere('categories.name', 'like', '%'.$service.'%');
             });
         }
-        $select=[
-            'provider_profiles.id','users.name','categories.name as category','provider_profiles.business_name',
-            'provider_profiles.description','provider_profiles.province','provider_profiles.city','provider_profiles.area',
-            'provider_profiles.service_radius_km','provider_profiles.experience_years','provider_profiles.indicative_rate',
-            'provider_profiles.latitude','provider_profiles.longitude','users.id as user_id',
-        ];
-        $lat=$request->filled('lat')? (float)$request->query('lat'):null;
-        $lng=$request->filled('lng')? (float)$request->query('lng'):null;
-        $radius=$request->filled('radius')? (float)$request->query('radius'):null;
-        if($lat!==null && $lng!==null){
-            $providers=$query->select($select)->get()->map(function($provider) use($lat,$lng){
-                $distance=null;
-                if($provider->latitude!==null && $provider->longitude!==null){
-                    $earthRadius=6371;
-                    $latFrom=deg2rad($lat);
-                    $latTo=deg2rad((float)$provider->latitude);
-                    $latDelta=deg2rad((float)$provider->latitude-$lat);
-                    $lngDelta=deg2rad((float)$provider->longitude-$lng);
-                    $a=sin($latDelta/2)*sin($latDelta/2)+cos($latFrom)*cos($latTo)*sin($lngDelta/2)*sin($lngDelta/2);
-                    $distance=$earthRadius*2*atan2(sqrt($a),sqrt(1-$a));
+
+        // Free-text / voice search: detect a service alias inside messy speech,
+        // drop stop-words, then rank remaining tokens (city/area/skill...) by matches.
+        $search = $this->normalizeSearch((string) ($request->query('search') ?? $request->query('q') ?? ''));
+        $tokens = [];
+        if ($search !== '') {
+            $remaining = ' '.$search.' ';
+            foreach ($aliases as $alias => $slug) {
+                if (str_contains($remaining, ' '.$alias.' ')) {
+                    if ($service === '') {
+                        $query->where('categories.slug', $slug);
+                    }
+                    $remaining = str_replace(' '.$alias.' ', ' ', $remaining);
+                    break;
                 }
-                $provider->distance_km=$distance===null?null:round($distance,1);
-                unset($provider->latitude,$provider->longitude);
-                return $provider;
-            })->filter(function($provider) use($radius){
-                return $radius===null || ($provider->distance_km!==null && $provider->distance_km <= $radius);
-            })->sortBy(function($provider){ return $provider->distance_km===null ? 999999 : $provider->distance_km; })->values();
-            $page=(int)($request->query('page',1));
-            $perPage=12;
-            $slice=$providers->slice(($page-1)*$perPage,$perPage)->values();
+            }
+            $stopWords = ['mujhe','chahiye','chaiye','hai','hoon','mein','me','ka','ki','ke','wala','wali','please','i','need','want','a','an','the','in','near','nearby','mere','qareeb','nazdeek','koi','acha','مجھے','چاہیے','ہے','میں','کا','کی','والا','قریب'];
+            $tokens = array_values(array_filter(
+                preg_split('/\s+/u', trim($remaining)) ?: [],
+                fn ($token) => $token !== '' && !in_array($token, $stopWords, true)
+            ));
+        }
+
+        $fields = ['categories.name','provider_profiles.business_name','provider_profiles.description',
+            'provider_profiles.skills','provider_profiles.province','provider_profiles.city','provider_profiles.area'];
+        if ($tokens) {
+            $query->where(function ($where) use ($tokens, $fields) {
+                foreach ($tokens as $token) {
+                    foreach ($fields as $field) {
+                        $where->orWhere($field, 'like', '%'.$token.'%');
+                    }
+                }
+            });
+            // More matched tokens first (e.g. city + area beats city alone).
+            $scoreParts = [];
+            $bindings = [];
+            foreach ($tokens as $token) {
+                $cases = [];
+                foreach ($fields as $field) {
+                    $cases[] = "$field LIKE ?";
+                    $bindings[] = '%'.$token.'%';
+                }
+                $scoreParts[] = '(CASE WHEN '.implode(' OR ', $cases).' THEN 1 ELSE 0 END)';
+            }
+            $query->orderByRaw('('.implode(' + ', $scoreParts).') DESC', $bindings);
+        }
+
+        $select = [
+            'provider_profiles.id', 'users.name', 'users.id as user_id',
+            'categories.name as category', 'categories.slug as category_slug',
+            'provider_profiles.business_name', 'provider_profiles.description',
+            'provider_profiles.province', 'provider_profiles.city', 'provider_profiles.area',
+            'provider_profiles.service_radius_km', 'provider_profiles.experience_years',
+            'provider_profiles.indicative_rate', 'provider_profiles.languages',
+        ];
+        $ratingSelect = [
+            DB::raw("(SELECT ROUND(AVG(rating),1) FROM reviews WHERE reviews.provider_id = users.id AND reviews.moderation_status = 'approved' AND reviews.deleted_at IS NULL) as rating_average"),
+            DB::raw("(SELECT COUNT(*) FROM reviews WHERE reviews.provider_id = users.id AND reviews.moderation_status = 'approved' AND reviews.deleted_at IS NULL) as reviews_count"),
+        ];
+
+        $lat = $request->filled('lat') ? (float) $request->query('lat') : null;
+        $lng = $request->filled('lng') ? (float) $request->query('lng') : null;
+        $radius = $request->filled('radius') ? (float) $request->query('radius') : null;
+        $perPage = (int) $request->query('per_page', 12);
+
+        if ($lat !== null && $lng !== null) {
+            // Coordinates are used server-side for distance only, never returned.
+            $providers = $query->select([...$select, ...$ratingSelect, 'provider_profiles.latitude', 'provider_profiles.longitude'])
+                ->get()->map(function ($provider) use ($lat, $lng) {
+                    $distance = null;
+                    if ($provider->latitude !== null && $provider->longitude !== null) {
+                        $latDelta = deg2rad((float) $provider->latitude - $lat);
+                        $lngDelta = deg2rad((float) $provider->longitude - $lng);
+                        $a = sin($latDelta / 2) ** 2
+                            + cos(deg2rad($lat)) * cos(deg2rad((float) $provider->latitude)) * sin($lngDelta / 2) ** 2;
+                        $distance = 6371 * 2 * atan2(sqrt($a), sqrt(1 - $a));
+                    }
+                    $provider->distance_km = $distance === null ? null : round($distance, 1);
+                    unset($provider->latitude, $provider->longitude);
+                    return $provider;
+                })->filter(fn ($provider) => $radius === null
+                    || ($provider->distance_km !== null && $provider->distance_km <= $radius))
+                ->sortBy(fn ($provider) => $provider->distance_km === null ? PHP_FLOAT_MAX : $provider->distance_km)
+                ->values();
+            $page = max(1, (int) $request->query('page', 1));
             return response()->json([
-                'data'=>$slice,'current_page'=>$page,'per_page'=>$perPage,
-                'total'=>$providers->count(),'last_page'=>max(1,(int)ceil($providers->count()/$perPage)),
+                'data' => $providers->slice(($page - 1) * $perPage, $perPage)->values(),
+                'current_page' => $page, 'per_page' => $perPage,
+                'total' => $providers->count(),
+                'last_page' => max(1, (int) ceil($providers->count() / $perPage)),
             ]);
         }
-        $publicSelect=[
-            'provider_profiles.id','users.name','users.id as user_id','categories.name as category','provider_profiles.business_name',
-            'provider_profiles.description','provider_profiles.province','provider_profiles.city','provider_profiles.area',
-            'provider_profiles.service_radius_km','provider_profiles.experience_years','provider_profiles.indicative_rate',
-        ];
-        return response()->json($query->select($publicSelect)->paginate(12));
+
+        return response()->json($query->select([...$select, ...$ratingSelect])->paginate($perPage));
     }
+
+    /** Guest location filter values (province -> city -> area) from live listings. */
+    public function locations()
+    {
+        $base = DB::table('provider_profiles')
+            ->where('application_status', 'approved')->where('is_active', true)->whereNull('deleted_at');
+        $distinct = fn (string $column) => (clone $base)->whereNotNull($column)->where($column, '!=', '')
+            ->distinct()->orderBy($column)->pluck($column)->values();
+        return response()->json(['data' => [
+            'provinces' => $distinct('province'),
+            'cities' => $distinct('city'),
+            'areas' => $distinct('area'),
+        ]]);
+    }
+
     public function show(int $provider)
     {
         $profile = DB::table('provider_profiles')
-            ->join('users','users.id','=','provider_profiles.user_id')
-            ->join('categories','categories.id','=','provider_profiles.category_id')
-            ->where('provider_profiles.id',$provider)
-            ->where('provider_profiles.application_status','approved')
-            ->where('provider_profiles.is_active',true)
+            ->join('users', 'users.id', '=', 'provider_profiles.user_id')
+            ->join('categories', 'categories.id', '=', 'provider_profiles.category_id')
+            ->where('provider_profiles.id', $provider)
+            ->where('provider_profiles.application_status', 'approved')
+            ->where('provider_profiles.is_active', true)
+            ->where('categories.is_active', true)
             ->whereNull('provider_profiles.deleted_at')
-            ->first(['provider_profiles.id','users.id as user_id','users.name','categories.name as category','provider_profiles.business_name','provider_profiles.description','provider_profiles.province','provider_profiles.city','provider_profiles.area','provider_profiles.service_radius_km','provider_profiles.experience_years','provider_profiles.indicative_rate']);
+            ->first(['provider_profiles.id','users.id as user_id','users.name','categories.name as category','categories.slug as category_slug','provider_profiles.business_name','provider_profiles.description','provider_profiles.province','provider_profiles.city','provider_profiles.area','provider_profiles.service_radius_km','provider_profiles.experience_years','provider_profiles.indicative_rate','provider_profiles.languages']);
         return $profile ? response()->json(['data' => $profile]) : response()->json(['message' => 'Provider not found'], 404);
     }
 }
