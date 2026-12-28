@@ -9,6 +9,8 @@ import ServiceBot from './components/ServiceBot.jsx'
 import AdminPanel from './components/AdminPanel.jsx'
 import './App.css'
 
+const CURRENT_YEAR = new Date().getFullYear()
+
 function LanguageSelector() {
   const { t, i18n } = useTranslation()
   const changeLanguage = useCallback((language) => {
@@ -95,11 +97,30 @@ function NotificationPopup() {
 function Layout({ children }) {
   const { t } = useTranslation()
   const token = getAuthToken()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef(null)
   const logout = async () => {
     try { await api.post('/auth/logout') } catch { /* token cleared below regardless */ }
     clearAuthToken()
     window.location.href = '/'
   }
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    const close = (event) => { if (menuRef.current && !menuRef.current.contains(event.target)) setMenuOpen(false) }
+    const escape = (event) => { if (event.key === 'Escape') setMenuOpen(false) }
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', escape)
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', escape) }
+  }, [menuOpen])
+  const menuLinks = [
+    ['/', t('find')],
+    ['/contractor', t('contractor')],
+    ['/office', t('office')],
+    ['/dashboard', t('dashboard')],
+    ['/notifications', t('notifications')],
+    ['/provider/apply', t('provider')],
+    ['/admin', t('adminPanel')],
+  ]
   return (
     <div className="app-shell">
       <header className="topbar sticky-top">
@@ -112,22 +133,38 @@ function Layout({ children }) {
           <nav className="desktop-nav" aria-label="Main navigation">
             <NavLink to="/">{t('find')}</NavLink>
             <NavLink to="/contractor">{t('contractor')}</NavLink>
-            {token ? <><NavLink to="/dashboard">{t('dashboard')}</NavLink><NavLink to="/notifications">{t('notifications')}</NavLink><button onClick={logout}>{t('logout')}</button></> : <NavLink to="/login">{t('login')}</NavLink>}
+            {token ? <><NavLink to="/dashboard">{t('dashboard')}</NavLink><NavLink to="/notifications">{t('notifications')}</NavLink><button onClick={logout}>{t('logout')}</button></> : <span className="auth-actions"><NavLink className="auth-signup" to="/login?mode=register">{t('signUp')}</NavLink><NavLink className="auth-login" to="/login">{t('login')}</NavLink></span>}
           </nav>
+          <div className="dots-menu-wrap" ref={menuRef}>
+            <button type="button" className="dots-menu-button" aria-label={t('moreMenu')} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>⋮</button>
+            {menuOpen && (
+              <div className="dots-menu" role="menu" aria-label={t('moreMenu')}>
+                {menuLinks.map(([to, label]) => <NavLink key={to} role="menuitem" to={to} onClick={() => setMenuOpen(false)}>{label}</NavLink>)}
+                {!token && <><NavLink role="menuitem" to="/login?mode=register" onClick={() => setMenuOpen(false)}>{t('signUp')}</NavLink><NavLink role="menuitem" to="/login" onClick={() => setMenuOpen(false)}>{t('login')}</NavLink></>}
+                {token && <button type="button" role="menuitem" onClick={logout}>{t('logout')}</button>}
+              </div>
+            )}
+          </div>
         </div>
       </header>
       <ServerAddressSettings />
       <main className="page-content"><ErrorBoundary message={t('pageError')} retryLabel={t('retry')} homeLabel={t('backToHome')}>{children}</ErrorBoundary></main>
       <footer className="app-footer">
-        <img className="footer-logo" src={LOGO_SRC} alt="" />
-        <span>{t('footerNote')}</span>
+        <div className="footer-brand"><img className="footer-logo" src={LOGO_SRC} alt="" /><strong>ServiceMarketplace</strong><span>{t('footerNote')}</span></div>
+        <nav className="footer-links" aria-label="Footer">
+          <NavLink to="/">{t('find')}</NavLink>
+          <NavLink to="/contractor">{t('contractor')}</NavLink>
+          <NavLink to="/office">{t('office')}</NavLink>
+          {token ? <NavLink to="/dashboard">{t('dashboard')}</NavLink> : <><NavLink to="/login?mode=register">{t('signUp')}</NavLink><NavLink to="/login">{t('login')}</NavLink></>}
+        </nav>
+        <small>© {CURRENT_YEAR} ServiceMarketplace</small>
       </footer>
       <NotificationPopup />
       <ServiceBot />
       <nav className="bottom-nav" aria-label="Mobile navigation">
         <NavLink to="/"><span className="nav-icon">⌂</span><span>{t('find')}</span></NavLink>
         <NavLink to="/contractor"><span className="nav-icon">◫</span><span>{t('contractor')}</span></NavLink>
-        {token ? <NavLink to="/dashboard"><span className="nav-icon">◉</span><span>{t('dashboard')}</span></NavLink> : <NavLink to="/login"><span className="nav-icon">○</span><span>{t('login')}</span></NavLink>}
+        {token ? <NavLink to="/dashboard"><span className="nav-icon">◉</span><span>{t('dashboard')}</span></NavLink> : <NavLink to="/login?mode=register"><span className="nav-icon">✎</span><span>{t('signUp')}</span></NavLink>}
         <NavLink to="/notifications"><span className="nav-icon">♢</span><span>{t('notifications')}</span></NavLink>
       </nav>
     </div>
@@ -268,7 +305,7 @@ function ProviderCard({ provider }) {
           <h3><NavLink to={`/providers/${provider.id}`}>{provider.business_name || provider.name}</NavLink></h3>
           <p className="provider-meta">{provider.category}{place ? ` · ${place}` : ''}</p>
         </div>
-        <span className="status-chip">{provider.is_verified ? t('verifiedProvider') : t('registeredProvider')}</span>
+        <span className="status-chip verified-chip">✓ {provider.is_verified ? t('verifiedProvider') : t('registeredProvider')}</span>
       </div>
       {provider.description && <p className="provider-desc">{provider.description}</p>}
       {(provider.skills_list || provider.skills) && (
@@ -282,6 +319,7 @@ function ProviderCard({ provider }) {
         {provider.distance_km != null && <span className="fact fact-distance">📍 {provider.distance_km} {t('kmAway')}</span>}
         {provider.experience_years != null && provider.experience_years !== '' && <span className="fact">{provider.experience_years} {t('yearsExperience')}</span>}
         {provider.indicative_rate != null && provider.indicative_rate !== '' && <span className="fact">{t('indicativeRate')}: Rs. {provider.indicative_rate}</span>}
+        {Number(provider.reviews_count) > 0 ? <span className="fact fact-rating">★ {provider.rating_average} ({provider.reviews_count} {t('reviews')})</span> : <span className="fact">{t('noRatingYet')}</span>}
       </div>
       <NavLink className="btn btn-outline-primary btn-sm provider-view" to={`/providers/${provider.id}`}>{t('viewProfile')}</NavLink>
     </article>
@@ -309,6 +347,9 @@ function SearchPage() {
   const [listening, setListening] = useState(false)
   const [reloadNonce, setReloadNonce] = useState(0)
   const [showAllCategories, setShowAllCategories] = useState(false)
+  const [verifiedProviders, setVerifiedProviders] = useState([])
+  const [verifiedLoading, setVerifiedLoading] = useState(true)
+  const [verifiedError, setVerifiedError] = useState(false)
   const widenRef = useRef(false)
   const resultsRef = useRef(null)
   const isGuest = !getAuthToken()
@@ -330,6 +371,15 @@ function SearchPage() {
       .catch(() => { if (!cancelled) setApiCategories([]) })
     return () => { cancelled = true }
   }, [i18n.language])
+
+  useEffect(() => {
+    let cancelled = false
+    api.get('/providers', { params: { verified: 1, per_page: 8 } })
+      .then((r) => { if (!cancelled) { setVerifiedProviders(Array.isArray(r.data.data) ? r.data.data : []); setVerifiedError(false) } })
+      .catch(() => { if (!cancelled) { setVerifiedProviders([]); setVerifiedError(true) } })
+      .finally(() => { if (!cancelled) setVerifiedLoading(false) })
+    return () => { cancelled = true }
+  }, [reloadNonce])
 
   const selectCategory = useCallback((slug, name) => {
     widenRef.current = true
@@ -654,6 +704,24 @@ function SearchPage() {
         )}
       </section>
 
+      <section className="verified-section" aria-label={t('verifiedProviders')}>
+        <div className="results-head">
+          <h2 className="section-title mb-0">✓ {t('verifiedProviders')}</h2>
+          <span className="status-chip">{t('verifiedProvidersHint')}</span>
+        </div>
+        {verifiedLoading ? (
+          <div className="provider-card text-center"><p className="mb-0">{t('searching')}</p></div>
+        ) : verifiedError ? (
+          <div className="provider-card text-center"><p>{t('searchError')}</p><button type="button" className="btn btn-primary" onClick={() => setReloadNonce((value) => value + 1)}>{t('retry')}</button></div>
+        ) : verifiedProviders.length === 0 ? (
+          <div className="provider-card text-center"><p className="mb-0">{t('noVerifiedProviders')}</p></div>
+        ) : (
+          <div className="provider-grid">
+            {verifiedProviders.map((provider) => <ProviderCard key={`verified-${provider.id}`} provider={provider} />)}
+          </div>
+        )}
+      </section>
+
       <section ref={resultsRef} className="results-section" aria-live="polite">
         <div className="results-head">
           <h2 className="section-title mb-0">{t('resultsTitle')}{total != null ? ` (${total})` : ''}</h2>
@@ -683,7 +751,10 @@ function AuthPage() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const [mode, setMode] = useState(searchParams.get('mode') === 'register' ? 'register' : 'login')
+  const requestedMode = searchParams.get('mode') === 'register' ? 'register' : 'login'
+  const [mode, setMode] = useState(requestedMode)
+  const [lastRequestedMode, setLastRequestedMode] = useState(requestedMode)
+  if (requestedMode !== lastRequestedMode) { setLastRequestedMode(requestedMode); setMode(requestedMode) }
   const [login, setLogin] = useState({ mobile: '', password: '' })
   const [form, setForm] = useState({
     name: '', mobile: '', email: '', password: '', password_confirmation: '',
@@ -1667,6 +1738,11 @@ function AdminPage() {
   return <Layout><AdminPanel onLogout={logout} /></Layout>
 }
 
+function NotFoundPage() {
+  const { t } = useTranslation()
+  return <Layout><div className="form-card text-center"><h1>{t('pageNotFound')}</h1><p>{t('pageNotFoundText')}</p><NavLink className="btn btn-primary" to="/">{t('backToHome')}</NavLink></div></Layout>
+}
+
 function SplashOverlay() {
   const [visible,setVisible]=useState(true)
   useEffect(()=>{const timer=window.setTimeout(()=>setVisible(false),900);return()=>window.clearTimeout(timer)},[])
@@ -1675,5 +1751,5 @@ function SplashOverlay() {
 }
 
 export default function App() {
-  return <><SplashOverlay/><BrowserRouter><Routes><Route path="/" element={<SearchPage/>}/><Route path="/login" element={<AuthPage/>}/><Route path="/provider/apply" element={<Navigate to="/login?mode=register&role=provider" replace />}/><Route path="/provider/activate" element={<ProviderActivationPage/>}/><Route path="/providers/:id" element={<ProviderDetailPage/>}/><Route path="/contractor" element={<ContractorPage/>}/><Route path="/office" element={<OfficePage/>}/><Route path="/admin" element={<AdminPage/>}/><Route path="/dashboard" element={<DashboardPage/>}/><Route path="/notifications" element={<NotificationsPage/>}/><Route path="/notification-preferences" element={<NotificationPreferencesPage/>}/><Route path="/otp" element={<OtpPage/>}/><Route path="/password/reset" element={<PasswordResetPage/>}/><Route path="/media" element={<MediaPage/>}/><Route path="/account/delete" element={<AccountDeletionPage/>}/></Routes></BrowserRouter></>
+  return <><SplashOverlay/><BrowserRouter><Routes><Route path="/" element={<SearchPage/>}/><Route path="/login" element={<AuthPage/>}/><Route path="/provider/apply" element={<Navigate to="/login?mode=register&role=provider" replace />}/><Route path="/provider/activate" element={<ProviderActivationPage/>}/><Route path="/providers/:id" element={<ProviderDetailPage/>}/><Route path="/contractor" element={<ContractorPage/>}/><Route path="/office" element={<OfficePage/>}/><Route path="/admin" element={<AdminPage/>}/><Route path="/dashboard" element={<DashboardPage/>}/><Route path="/notifications" element={<NotificationsPage/>}/><Route path="/notification-preferences" element={<NotificationPreferencesPage/>}/><Route path="/otp" element={<OtpPage/>}/><Route path="/password/reset" element={<PasswordResetPage/>}/><Route path="/media" element={<MediaPage/>}/><Route path="/account/delete" element={<AccountDeletionPage/>}/><Route path="*" element={<NotFoundPage/>}/></Routes></BrowserRouter></>
 }

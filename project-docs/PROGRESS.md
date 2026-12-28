@@ -175,3 +175,12 @@
 - [x] Super Admin panel Categories: har category ki current image preview + Custom/Default badge, image upload (jpg/png/webp max 4MB safe validation), image URL, default par reset; endpoint POST /admin/categories/{id}/image admin-only, audit log; public API categories/providers/dashboard image_url deta hai, frontend pehle admin image phir default file
 - [x] Slug align: Door/Window, Internet/Networking, POP/Ceiling, Labour/Helper, Loading/Shifting ke backend/frontend slugs ek kiye
 - [x] Tests: backend 59 passed (581 assertions, naye 4 Round11 tests), lint 0/0, build kamyab, E2E 21/21 asal backend ke sath (home 73 cards images loaded + API image_url samet)
+
+## Round 12 — Sign up/Login buttons, three-dots menu, clean footer, Verified Providers (2026-12-29)
+- [x] Home header par guest ko wazeh Sign up (outline) + Login (filled) buttons; logged-in ko Dashboard/Notifications/Logout; mobile bottom nav mein Sign up
+- [x] Three-dots (⋮) menu header mein desktop+mobile: Find, Hire a Contractor, Office, Dashboard, Notifications, Become a Provider, Super Admin Panel, Sign up/Login ya Logout; bahar click/Escape se band
+- [x] Footer saaf: brand + note, sirf zaroori links (Find, Contractor, Office, Sign up/Login ya Dashboard), copyright ServiceMarketplace
+- [x] Verified Providers section home par Popular Services ke baad: sirf approved + active provider (user bhi active), ✓ Verified badge, category background image, asal rating/reviews count, click par detail; koi approved na ho to saaf khali message, fake provider nahi
+- [x] Wajah fix: API is_verified bhejta hi nahi tha is liye card par Verified badge kabhi nahi aata tha; ab index/show is_verified + rating, verified=1 par reviews/rating se ranking; API rate limit 60 se 300/min (browsing par 429 aa raha tha, auth routes ki sakht limit barkarar)
+- [x] Unknown page par saaf Page not found + Home button, white screen nahi; Sign up link se register mode seedha khulta hai
+- [x] Tests: backend 61 passed (592 assertions, naye 2 Round12 verified tests), lint 0/0, build kamyab, E2E 22/22 asal backend ke sath (guest/customer/provider/admin walk samet)

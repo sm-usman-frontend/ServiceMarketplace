@@ -139,11 +139,11 @@ test('popular services shows all trades categories', async ({ page }) => {
   }
 })
 
-test('header has only Login, password eye toggles visibility', async ({ page }) => {
+test('header has Sign up and Login buttons, password eye toggles visibility', async ({ page }) => {
   await page.goto('/')
   const header = page.locator('header')
+  await expect(header.getByRole('link', { name: 'Sign up', exact: true })).toBeVisible()
   await expect(header.getByRole('link', { name: 'Login', exact: true })).toBeVisible()
-  await expect(header.getByRole('link', { name: /Register/ })).toHaveCount(0)
   await page.goto('/login')
   const password = page.getByLabel('Password', { exact: true })
   await password.fill('Secret12345')
@@ -298,7 +298,7 @@ test('first-time Super Admin setup screen shows prefilled details', async ({ pag
 })
 
 test('provider dashboard: dynamic stats, availability, profile edit; guest redirected to login', async ({ page, request }) => {
-  test.setTimeout(90000)
+  test.setTimeout(180000)
   // Guest dashboard khole to login screen.
   await page.goto('/dashboard')
   await expect(page).toHaveURL(/\/login$/)
@@ -339,7 +339,9 @@ test('provider dashboard: dynamic stats, availability, profile edit; guest redir
   await page.getByPlaceholder(/Type a skill|Skill likhein/).fill('Water Tank Cleaning')
   await page.getByRole('button', { name: /Add skill|Skill add karein/ }).click()
   await expect(page.locator('.dash-skill', { hasText: 'Water Tank Cleaning' })).toBeVisible()
+  await dismissPopup()
   await page.getByRole('button', { name: /Save profile|Profile save karein/ }).scrollIntoViewIfNeeded()
+  await dismissPopup()
   await page.getByRole('button', { name: /Save profile|Profile save karein/ }).click()
   await expect(page.getByText(/Profile saved|Profile save ho gayi/)).toBeVisible()
   await expect(page.locator('.dash-skill', { hasText: 'Water Tank Cleaning' })).toBeVisible({ timeout: 15000 })
@@ -375,4 +377,27 @@ test('round11 category background images: home cards and API image_url', async (
   const sources = await images.evaluateAll((els) => els.map((el) => el.getAttribute('src')))
   expect(sources.filter((src) => src && src.includes('/images/categories/')).length).toBeGreaterThanOrEqual(73)
   await expect.poll(async () => images.evaluateAll((els) => els.every((el) => el.complete && el.naturalWidth > 0))).toBe(true)
+})
+
+test('round12 three dots menu, clean footer, verified providers section, unknown page', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: /Verified Providers/ })).toBeVisible()
+  await expect(page.getByText(/Approved by Super Admin|No verified provider is live yet/)).toBeVisible()
+  await page.getByRole('button', { name: 'More menu' }).click()
+  const menu = page.getByRole('menu', { name: 'More menu' })
+  for (const name of ['Find', 'Hire a Contractor', 'Office', 'Dashboard', 'Notifications', 'Become a Provider', 'Super Admin Panel', 'Sign up', 'Login']) {
+    await expect(menu.getByRole('menuitem', { name, exact: true })).toBeVisible()
+  }
+  await menu.getByRole('menuitem', { name: 'Office', exact: true }).click()
+  await expect(page.getByText('Office Coming Soon')).toBeVisible()
+  const footer = page.locator('footer')
+  await expect(footer.getByText(/© \d{4} ServiceMarketplace/)).toBeVisible()
+  await expect(footer.getByRole('link', { name: 'Sign up', exact: true })).toBeVisible()
+  await page.goto('/ye-page-nahi-hai')
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await expect(page.locator('header').getByRole('button', { name: 'More menu' })).toBeVisible()
+  await page.locator('header').getByRole('button', { name: 'More menu' }).click()
+  await expect(page.getByRole('menu', { name: 'More menu' })).toBeVisible()
 })

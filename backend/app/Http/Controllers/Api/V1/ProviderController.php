@@ -233,8 +233,10 @@ class ProviderController extends Controller
             ->where('provider_profiles.application_status', 'approved')
             ->where('provider_profiles.is_active', true)
             ->where('categories.is_active', true)
+            ->where('users.status', 'active')
             ->whereNull('provider_profiles.deleted_at')
-            ->whereNull('categories.deleted_at');
+            ->whereNull('categories.deleted_at')
+            ->whereNull('users.deleted_at');
 
         if ($request->filled('province')) $query->where('provider_profiles.province', 'like', '%'.$request->string('province').'%');
         if ($request->filled('city')) $query->where('provider_profiles.city', 'like', '%'.$request->string('city').'%');
@@ -324,6 +326,13 @@ class ProviderController extends Controller
             DB::raw("(SELECT COUNT(*) FROM reviews WHERE reviews.provider_id = users.id AND reviews.moderation_status = 'approved' AND reviews.deleted_at IS NULL) as reviews_count"),
         ];
 
+        if ($request->boolean('verified')) {
+            $query->orderByRaw("(SELECT COUNT(*) FROM reviews WHERE reviews.provider_id = users.id AND reviews.moderation_status = 'approved' AND reviews.deleted_at IS NULL) DESC")
+                ->orderByRaw("(SELECT COALESCE(AVG(rating),0) FROM reviews WHERE reviews.provider_id = users.id AND reviews.moderation_status = 'approved' AND reviews.deleted_at IS NULL) DESC")
+                ->orderByDesc('provider_profiles.approved_at')
+                ->orderByDesc('provider_profiles.created_at');
+        }
+
         $lat = $request->filled('lat') ? (float) $request->query('lat') : null;
         $lng = $request->filled('lng') ? (float) $request->query('lng') : null;
         $radius = $request->filled('radius') ? (float) $request->query('radius') : null;
@@ -343,6 +352,7 @@ class ProviderController extends Controller
                     }
                     $provider->distance_km = $distance === null ? null : round($distance, 1);
                     unset($provider->latitude, $provider->longitude);
+                    $provider->is_verified = true; // sirf approved + active provider hi public list mein aata hai
                     $provider->category_image_url = CategoryImage::url($provider->category_image_path ?? null, $provider->category_slug ?? null);
                     $provider->profile_photo_url = !empty($provider->profile_photo_path) ? '/storage/'.ltrim($provider->profile_photo_path,'/') : null;
                     return $provider;
@@ -361,6 +371,7 @@ class ProviderController extends Controller
 
         $page = $query->select([...$select, ...$ratingSelect])->paginate($perPage);
         $page->getCollection()->transform(function ($provider) {
+            $provider->is_verified = true;
             $provider->category_image_url = CategoryImage::url($provider->category_image_path ?? null, $provider->category_slug ?? null);
             $provider->profile_photo_url = !empty($provider->profile_photo_path) ? '/storage/'.ltrim($provider->profile_photo_path, '/') : null;
             return $provider;
@@ -391,9 +402,15 @@ class ProviderController extends Controller
             ->where('provider_profiles.application_status', 'approved')
             ->where('provider_profiles.is_active', true)
             ->where('categories.is_active', true)
+            ->where('users.status', 'active')
             ->whereNull('provider_profiles.deleted_at')
+            ->whereNull('users.deleted_at')
             ->first(['provider_profiles.id','users.id as user_id','users.name','categories.name as category','categories.slug as category_slug','categories.image_path as category_image_path','provider_profiles.profile_photo_path','provider_profiles.business_name','provider_profiles.description','provider_profiles.province','provider_profiles.city','provider_profiles.area','provider_profiles.service_radius_km','provider_profiles.experience_years','provider_profiles.indicative_rate','provider_profiles.languages','provider_profiles.skills',DB::raw("(SELECT GROUP_CONCAT(name, ', ') FROM provider_skills WHERE provider_skills.provider_profile_id = provider_profiles.id) as skills_list")]);
         if ($profile) {
+            $profile->is_verified = true;
+            $profile->rating_average = DB::table('reviews')->where('provider_id', $profile->user_id)->where('moderation_status','approved')->whereNull('deleted_at')->avg('rating');
+            $profile->rating_average = $profile->rating_average === null ? null : round((float) $profile->rating_average, 1);
+            $profile->reviews_count = DB::table('reviews')->where('provider_id', $profile->user_id)->where('moderation_status','approved')->whereNull('deleted_at')->count();
             $profile->category_image_url = CategoryImage::url($profile->category_image_path ?? null, $profile->category_slug ?? null);
             $profile->profile_photo_url = !empty($profile->profile_photo_path) ? '/storage/'.ltrim($profile->profile_photo_path, '/') : null;
         }
