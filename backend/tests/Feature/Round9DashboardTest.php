@@ -148,14 +148,16 @@ class Round9DashboardTest extends TestCase
         $this->assertSame(['Pipe repair', 'Water tank'], $res['provider']['skills']);
         $this->assertSame(7, $res['provider']['experience_years']);
 
+        // A checked-in 1x1 PNG avoids relying on GD in the test environment.
+        $tinyPng = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aQAAAABJRU5ErkJggg==');
         $this->actingAs($provider, 'sanctum')->postJson('/api/v1/providers/me/photo', [
-            'photo' => UploadedFile::fake()->image('me.jpg', 200, 200),
+            'photo' => UploadedFile::fake()->createWithContent('me.png', $tinyPng),
         ])->assertOk()->assertJsonStructure(['data' => ['profile_photo_url']]);
 
         // Customer photo upload nahi kar sakta.
         $customer = $this->makeUser('customer', '03001110032');
         $this->actingAs($customer, 'sanctum')->postJson('/api/v1/providers/me/photo', [
-            'photo' => UploadedFile::fake()->image('me.jpg'),
+            'photo' => UploadedFile::fake()->createWithContent('me.png', $tinyPng),
         ])->assertForbidden();
     }
 

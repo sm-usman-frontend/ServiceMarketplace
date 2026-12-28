@@ -1,6 +1,6 @@
 # ServiceMarketplace — Android Release Signing
 
-Version: **1.02** (versionCode **102**). iOS is also 1.02 / build 102.
+Version: **1.03** (versionCode **103**). iOS is also 1.03 / build 103.
 
 ## How signing works in this project
 

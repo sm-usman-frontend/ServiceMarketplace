@@ -12,8 +12,14 @@ import { parseVoiceQuery } from '../utils/voiceSearch.js'
  * registered approved providers chat ke andar cards mein dikhata hai.
  */
 
-const ROMAN_HINTS = ['mujhe', 'chahiye', 'chaiye', 'kaise', 'kese', 'kahan', 'wala', 'wali', 'karoon', 'karna', 'batao', 'dhoond', 'mein hoon', 'register kaise']
+const ROMAN_HINTS = ['mujhe', 'chahiye', 'chaiye', 'kaise', 'kaisay', 'kese', 'kahan', 'wala', 'wali', 'karoon', 'karna', 'karo', 'krun', 'krna', 'batao', 'btao', 'dhoond', 'mein hoon', 'register kaise', 'mera', 'meri', 'aap', 'apna', 'karein', 'bhejein', 'sheher', 'qeemat', 'masla', 'kaam', 'kya', 'hai', 'ko', 'se', 'mein']
 const INTENTS = [
+  { key: 'botRequestHelp', words: ['service request', 'request bhej', 'kaam book', 'book a service', 'contact provider', 'provider se rabta', 'hire a provider'] },
+  { key: 'botProfileHelp', words: ['profile', 'dashboard', 'skills', 'meri services', 'provider status', 'application status', 'approval', 'approve'] },
+  { key: 'botNotificationsHelp', words: ['notification', 'notifications', 'message aya', 'alerts'] },
+  { key: 'botContractorHelp', words: ['contractor', 'construction project', 'project inquiry', 'builder'] },
+  { key: 'botSafetyHelp', words: ['safety', 'report', 'complaint', 'fraud', 'fake provider', 'account delete', 'delete account'] },
+  { key: 'botSearchHelp', words: ['search', 'find provider', 'provider dhoond', 'service kaise', 'category', 'services list', 'popular service'] },
   { key: 'botRegisterHelp', words: ['register', 'registration', 'provider banna', 'become a provider', 'رجسٹر', 'فراہم کنندہ بننا', 'sign up', 'signup', 'account banana'] },
   { key: 'botLoginHelp', words: ['login', 'log in', 'لاگ ان', 'password bhool', 'forgot password', 'پاس ورڈ'] },
   { key: 'botLocationHelp', words: ['use my location', 'location', 'لوکیشن', 'gps', 'mera area', 'qareeb kaise'] },
@@ -22,11 +28,23 @@ const INTENTS = [
   { key: 'botHelp', words: ['help', 'madad', 'guide', 'مدد', 'رہنمائی', 'kya kar sakte', 'assalam', 'salam', 'hello', 'hi'] },
 ]
 
+const EXTRA_INTENTS = [
+  { key: 'botLoginHelp', words: ['logout', 'log out', 'sign out', 'forgot password', 'password reset'] },
+  { key: 'botRegisterHelp', words: ['sign up', 'signup', 'customer account', 'provider account', 'account banana'] },
+  { key: 'botRequestHelp', words: ['request a service', 'send request', 'book service', 'hire provider'] },
+  { key: 'botSafetyHelp', words: ['delete account', 'account deletion', 'report abuse', 'report provider'] },
+  { key: 'botNotificationsHelp', words: ['notification settings', 'notification preferences'] },
+  { key: 'botSearchHelp', words: ['find a provider', 'search provider', 'popular services'] },
+  { key: 'botHelp', words: ['رجسٹریشن', 'رجسٹر', 'سائن اپ', 'لاگ ان', 'لوکیشن', 'جائزہ', 'قیمت', 'درخواست', 'ڈیش بورڈ', 'نوٹیفکیشن', 'ٹھیکیدار', 'اکاؤنٹ حذف', 'مدد', 'رہنمائی'] },
+]
+
 function detectLanguage(text, fallback) {
   if (/[\u0600-\u06FF]/.test(text)) return 'ur'
   const lower = ` ${text.toLowerCase()} `
   if (ROMAN_HINTS.some((hint) => lower.includes(hint))) return 'roman'
-  return fallback === 'ur' ? 'roman' : fallback
+  const englishHints = ['the', 'and', 'how', 'what', 'where', 'can i', 'please', 'need a', 'i need', 'i want', 'show me', 'help me', 'my account', 'my profile', 'thank you']
+  if (englishHints.some((hint) => lower.includes(hint))) return 'en'
+  return fallback === 'roman' ? 'roman' : 'en'
 }
 
 export default function ServiceBot() {
@@ -54,11 +72,12 @@ export default function ServiceBot() {
     try {
       const parsed = parseVoiceQuery(text, [])
       const lower = text.toLowerCase()
-      const intent = INTENTS.find((item) => item.words.some((word) => lower.includes(word)))
+      const normalized = lower.replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim()
+      const intent = [...INTENTS, ...EXTRA_INTENTS].find((item) => item.words.some((word) => normalized.includes(word)))
       // Service manga hai to providers dhoondo (intent help se pehle,
       // lekin sirf registration/login wale sawal par nahi).
       const wantsProvider = parsed.categorySlug || parsed.leftoverText
-      const isHelpQuestion = intent && ['botRegisterHelp', 'botLoginHelp', 'botLocationHelp', 'botReviewHelp', 'botPriceHelp'].includes(intent.key)
+      const isHelpQuestion = Boolean(intent)
       if (wantsProvider && !isHelpQuestion) {
         const response = await api.get('/providers', {
           params: {
@@ -102,7 +121,7 @@ export default function ServiceBot() {
       return
     }
     const recognition = new Recognition()
-    recognition.lang = i18n.language === 'en' ? 'en-PK' : 'ur-PK'
+    recognition.lang = i18n.language === 'ur' ? 'ur-PK' : 'en-PK'
     recognition.interimResults = false
     recognition.onstart = () => setListening(true)
     recognition.onend = () => setListening(false)

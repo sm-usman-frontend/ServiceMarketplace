@@ -81,6 +81,7 @@ class AdminController extends Controller
         $this->authorizeAdmin($request);
         $data=$request->validate([
             'name'=>['sometimes','string','max:100'],
+            'image_url'=>['sometimes','nullable','url','max:2048'],
             'sort_order'=>['sometimes','integer','min:0'],
             'is_active'=>['sometimes','boolean'],
             'translations'=>['sometimes','array'],

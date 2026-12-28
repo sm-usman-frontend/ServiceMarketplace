@@ -17,9 +17,9 @@ class CategoryController extends Controller
             })
             ->whereNull('categories.deleted_at')->where('categories.is_active', true)
             ->orderBy('categories.sort_order')
-            ->get(['categories.id','categories.slug','category_translations.name as translated_name','categories.name']);
+            ->get(['categories.id','categories.slug','categories.image_url','category_translations.name as translated_name','categories.name']);
         return response()->json(['data' => $categories->map(fn ($c) => [
-            'id' => $c->id, 'slug' => $c->slug, 'name' => $c->translated_name ?: $c->name,
+            'id' => $c->id, 'slug' => $c->slug, 'name' => $c->translated_name ?: $c->name, 'image_url' => $c->image_url,
         ])]);
     }
 }

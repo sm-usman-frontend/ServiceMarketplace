@@ -7,6 +7,8 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Validation\Rules\Password;
 
 /**
@@ -33,6 +35,18 @@ class AdminSetupController extends Controller
     }
 
     public function store(Request $request)
+    {
+        // Serialize first-admin setup across workers. Without a shared lock,
+        // simultaneous requests could both observe an empty admin table.
+        try {
+            return Cache::lock('service-marketplace:first-super-admin', 30)
+                ->block(5, fn () => $this->createFirstAdmin($request));
+        } catch (LockTimeoutException) {
+            return response()->json(['message' => 'Admin setup is already in progress. Please try again shortly.'], 429);
+        }
+    }
+
+    private function createFirstAdmin(Request $request)
     {
         if ($this->superAdminExists()) {
             return response()->json([

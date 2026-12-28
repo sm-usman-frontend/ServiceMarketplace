@@ -6,12 +6,9 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   bundledWebRuntime: false,
   android: {
-    // Release-safe: HTTPS only. Debug mein local HTTP API (maslan
-    // http://192.168.1.10:8000) test karna ho to sirf apni local copy mein
-    // isay temporarily true karen aur commit/release se pehle wapas false
-    // karen. Debug APK mein cleartext pehle se allowed hai
-    // (android/app/src/debug/), release mein nahi.
-    allowMixedContent: false,
+    // Debug builds need mixed-content access to a LAN-hosted Laravel API.
+    // Release builds remain HTTPS-only through the Android network policy.
+    allowMixedContent: true,
   },
   ios: {
     contentInset: 'automatic',

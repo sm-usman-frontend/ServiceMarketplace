@@ -118,7 +118,10 @@ export function categoryImage(slugOrName) {
 export function localizedCategoryName(category, language) {
   if (!category) return ''
   const entry = catalogEntry(category.slug)
-  if (language === 'ur') return category.name && /[\u0600-\u06FF]/.test(category.name) ? category.name : entry?.ur || category.name
-  if (language === 'roman') return entry?.roman || category.name
-  return entry?.name || category.name
+  const name = String(category.name || '')
+  if (language === 'ur') return /[\u0600-\u06FF]/.test(name) ? name : entry?.ur || name
+  if (language === 'roman') return name && name !== entry?.name ? name : entry?.roman || name
+  // The API name is the admin-managed English title, so it takes precedence
+  // over the bundled fallback catalog for known slugs.
+  return name || entry?.name || ''
 }

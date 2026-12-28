@@ -9,5 +9,5 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Category extends Model
 {
     use HasFactory, SoftDeletes;
-    protected $fillable = ['name','slug','sort_order','is_active'];
+    protected $fillable = ['name','slug','image_url','sort_order','is_active'];
 }

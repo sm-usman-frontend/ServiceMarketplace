@@ -30,6 +30,26 @@ function EyePassword({ id, label, value, onChange, autoComplete = 'current-passw
 
 const rowsOf = (data) => data?.data?.data || data?.data || []
 
+function CategoryEditor({ category, onSave }) {
+  const [draft, setDraft] = useState({
+    name: category.name || '',
+    ur: category.translations?.ur || '',
+    roman: category.translations?.roman || '',
+    image_url: category.image_url || '',
+  })
+  return <article className="provider-card mb-2">
+    <strong>{category.slug}</strong> · {category.is_active ? 'Active' : 'Disabled'}
+    <div className="row g-2 mt-1">
+      <div className="col-md-4"><label className="form-label">English title</label><input className="form-control" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></div>
+      <div className="col-md-4"><label className="form-label">Urdu title</label><input className="form-control" value={draft.ur} onChange={(e) => setDraft({ ...draft, ur: e.target.value })} /></div>
+      <div className="col-md-4"><label className="form-label">Roman Urdu title</label><input className="form-control" value={draft.roman} onChange={(e) => setDraft({ ...draft, roman: e.target.value })} /></div>
+      <div className="col-12"><label className="form-label">Category image URL</label><input type="url" className="form-control" placeholder="https://…" value={draft.image_url} onChange={(e) => setDraft({ ...draft, image_url: e.target.value })} /></div>
+      {draft.image_url && <div className="col-12"><img src={draft.image_url} alt="Category preview" style={{ width: 120, height: 76, objectFit: 'cover', borderRadius: 10 }} /></div>}
+      <div className="col-12 d-flex gap-2"><button className="btn btn-sm btn-primary" onClick={() => onSave(category.id, { name: draft.name, image_url: draft.image_url || null, translations: { ur: draft.ur || null, roman: draft.roman || null } })}>Save category</button><button className="btn btn-sm btn-outline-secondary" onClick={() => onSave(category.id, { is_active: !category.is_active })}>{category.is_active ? 'Disable' : 'Enable'}</button></div>
+    </div>
+  </article>
+}
+
 export default function AdminPanel({ onLogout }) {
   const { t } = useTranslation()
   const [section, setSection] = useState('overview')
@@ -248,16 +268,7 @@ export default function AdminPanel({ onLogout }) {
             <div className="col-md-5"><input className="form-control" placeholder={t('slugOptional')} value={newCategory.slug} onChange={(e) => setNewCategory({ ...newCategory, slug: e.target.value })} /></div>
             <div className="col-md-2"><button className="btn btn-primary w-100">{t('addCategory')}</button></div>
           </form>
-          {categories.map((c) => (
-            <article className="provider-card mb-2" key={c.id}>
-              <strong>{c.name}</strong> · {c.is_active ? 'Active' : 'Disabled'}
-              {c.translations?.ur && <span> · {c.translations.ur}</span>}{c.translations?.roman && <span> · {c.translations.roman}</span>}
-              <div className="d-flex gap-2 mt-2">
-                <button className="btn btn-sm btn-outline-secondary" onClick={() => act(() => api.patch(`/admin/categories/${c.id}`, { is_active: !c.is_active }))}>{c.is_active ? t('disable') : t('enable')}</button>
-                <button className="btn btn-sm btn-outline-danger" onClick={() => act(() => api.delete(`/admin/categories/${c.id}`))}>Delete</button>
-              </div>
-            </article>
-          ))}
+          {categories.map((c) => <CategoryEditor key={c.id} category={c} onSave={(id, patch) => act(() => api.patch(`/admin/categories/${id}`, patch))} />)}
           <h3 className="mt-4">{t('subcategories')}</h3>
           <form className="row g-2 mb-3" onSubmit={(e) => { e.preventDefault(); act(() => api.post('/admin/subcategories', newSubcategory)); setNewSubcategory({ category_id: '', name: '', slug: '', is_active: true, translations: { en: '', ur: '', roman: '' } }) }}>
             <div className="col-md-3"><select className="form-select" required value={newSubcategory.category_id} onChange={(e) => setNewSubcategory({ ...newSubcategory, category_id: e.target.value })}><option value="">-- {t('category')} --</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>

@@ -19,6 +19,26 @@ test('office page shows coming soon state', async ({ page }) => {
   await expect(page.getByText('Office Coming Soon')).toBeVisible()
 })
 
+test('mobile navigation opens its destinations and has no login or signup items', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  const nav = page.getByRole('navigation', { name: 'Mobile navigation' })
+  await expect(nav.getByRole('link', { name: 'Login' })).toHaveCount(0)
+  await expect(nav.getByRole('link', { name: 'Sign up' })).toHaveCount(0)
+  await nav.getByRole('link', { name: 'Hire a Contractor' }).click()
+  await expect(page).toHaveURL(/\/contractor$/)
+  await expect(page.getByRole('heading', { name: 'Hire a Contractor' })).toBeVisible()
+  await nav.getByRole('link', { name: 'Notifications' }).click()
+  await expect(page).toHaveURL(/\/notifications$/)
+  await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible()
+})
+
+test('unknown route redirects to a working home screen instead of a blank page', async ({ page }) => {
+  await page.goto('/missing-destination')
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole('heading', { name: 'Find a provider' })).toBeVisible()
+})
+
 test('OTP demo page renders', async ({ page }) => {
   await page.goto('/otp')
   await expect(page.getByRole('heading', { name: 'Mobile verification' })).toBeVisible()
@@ -54,6 +74,7 @@ test('customer registration succeeds through the real UI', async ({ page }) => {
   const mobile=`0300${String(Date.now()).slice(-7)}`
   await page.goto('/login')
   await page.getByRole('button', { name: 'Register', exact: true }).first().click()
+  await page.getByRole('button', { name: /Customer/ }).click()
   await page.getByLabel('Full name').fill('Browser Test Customer')
   await page.getByLabel('Mobile number').fill(mobile)
   await page.getByLabel('Email (optional)').fill(`browser-${Date.now()}@example.test`)
