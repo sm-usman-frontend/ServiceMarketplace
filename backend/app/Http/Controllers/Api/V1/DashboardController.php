@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use App\Support\CategoryImage;
 
 class DashboardController extends Controller
 {
@@ -75,7 +76,8 @@ class DashboardController extends Controller
         $providerData = null;
         if ($isProvider) {
             $skills = DB::table('provider_skills')->where('provider_profile_id', $profile->id)->pluck('name')->all();
-            $category = DB::table('categories')->where('id', $profile->category_id)->first(['id','name','slug']);
+            $category = DB::table('categories')->where('id', $profile->category_id)->first(['id','name','slug','image_path']);
+            if ($category) $category->image_url = CategoryImage::url($category->image_path ?? null, $category->slug);
             $fields = [
                 !empty($profile->business_name), !empty($profile->description),
                 !empty($profile->category_id), count($skills) > 0,

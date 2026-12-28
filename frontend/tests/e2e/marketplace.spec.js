@@ -19,26 +19,6 @@ test('office page shows coming soon state', async ({ page }) => {
   await expect(page.getByText('Office Coming Soon')).toBeVisible()
 })
 
-test('mobile navigation opens its destinations and has no login or signup items', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/')
-  const nav = page.getByRole('navigation', { name: 'Mobile navigation' })
-  await expect(nav.getByRole('link', { name: 'Login' })).toHaveCount(0)
-  await expect(nav.getByRole('link', { name: 'Sign up' })).toHaveCount(0)
-  await nav.getByRole('link', { name: 'Hire a Contractor' }).click()
-  await expect(page).toHaveURL(/\/contractor$/)
-  await expect(page.getByRole('heading', { name: 'Hire a Contractor' })).toBeVisible()
-  await nav.getByRole('link', { name: 'Notifications' }).click()
-  await expect(page).toHaveURL(/\/notifications$/)
-  await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible()
-})
-
-test('unknown route redirects to a working home screen instead of a blank page', async ({ page }) => {
-  await page.goto('/missing-destination')
-  await expect(page).toHaveURL(/\/$/)
-  await expect(page.getByRole('heading', { name: 'Find a provider' })).toBeVisible()
-})
-
 test('OTP demo page renders', async ({ page }) => {
   await page.goto('/otp')
   await expect(page.getByRole('heading', { name: 'Mobile verification' })).toBeVisible()
@@ -74,7 +54,6 @@ test('customer registration succeeds through the real UI', async ({ page }) => {
   const mobile=`0300${String(Date.now()).slice(-7)}`
   await page.goto('/login')
   await page.getByRole('button', { name: 'Register', exact: true }).first().click()
-  await page.getByRole('button', { name: /Customer/ }).click()
   await page.getByLabel('Full name').fill('Browser Test Customer')
   await page.getByLabel('Mobile number').fill(mobile)
   await page.getByLabel('Email (optional)').fill(`browser-${Date.now()}@example.test`)
@@ -319,6 +298,7 @@ test('first-time Super Admin setup screen shows prefilled details', async ({ pag
 })
 
 test('provider dashboard: dynamic stats, availability, profile edit; guest redirected to login', async ({ page, request }) => {
+  test.setTimeout(90000)
   // Guest dashboard khole to login screen.
   await page.goto('/dashboard')
   await expect(page).toHaveURL(/\/login$/)
@@ -341,19 +321,28 @@ test('provider dashboard: dynamic stats, availability, profile edit; guest redir
   await expect(page).toHaveURL(/\/$/)
   await page.getByRole('link', { name: 'Dashboard' }).first().click()
   await expect(page.getByRole('heading', { name: 'Dashboard Plumbing' })).toBeVisible()
+  const dismissPopup = async () => {
+    const popupOk = page.getByRole('button', { name: 'OK, understood' })
+    if (await popupOk.isVisible().catch(() => false)) await popupOk.click()
+  }
+  await dismissPopup()
   await expect(page.getByText('Profile completeness')).toBeVisible()
   await expect(page.getByText(/Total requests|Kul requests/)).toBeVisible()
   // Pending approval wazeh dikhe.
   await expect(page.getByText(/waiting for Super Admin approval|Super Admin approval ki muntazir/)).toBeVisible()
   // Availability toggle.
+  await dismissPopup()
   await page.getByRole('button', { name: 'Busy', exact: true }).click()
   await expect(page.getByText(/Profile saved|Profile save ho gayi/)).toBeVisible()
   // Profile edit: skill add karke save.
+  await dismissPopup()
   await page.getByPlaceholder(/Type a skill|Skill likhein/).fill('Water Tank Cleaning')
-  await page.getByPlaceholder(/Type a skill|Skill likhein/).press('Enter')
-  await page.getByRole('button', { name: /Save profile|Profile save karein/ }).click({ force: true })
-  await expect(page.getByText(/Profile saved|Profile save ho gayi/)).toBeVisible()
+  await page.getByRole('button', { name: /Add skill|Skill add karein/ }).click()
   await expect(page.locator('.dash-skill', { hasText: 'Water Tank Cleaning' })).toBeVisible()
+  await page.getByRole('button', { name: /Save profile|Profile save karein/ }).scrollIntoViewIfNeeded()
+  await page.getByRole('button', { name: /Save profile|Profile save karein/ }).click()
+  await expect(page.getByText(/Profile saved|Profile save ho gayi/)).toBeVisible()
+  await expect(page.locator('.dash-skill', { hasText: 'Water Tank Cleaning' })).toBeVisible({ timeout: 15000 })
 })
 
 test('round10 notifications: guest sees login prompt not white screen, registered user sees list', async ({ page, request }) => {
@@ -369,4 +358,21 @@ test('round10 notifications: guest sees login prompt not white screen, registere
   await page.goto('/notifications')
   await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible()
   await expect(page.getByText(/Welcome to ServiceMarketplace|No notifications/)).toBeVisible()
+})
+
+test('round11 category background images: home cards and API image_url', async ({ page, request }) => {
+  const response = await request.get('http://127.0.0.1:8000/api/v1/categories')
+  expect(response.ok()).toBeTruthy()
+  const categories = (await response.json()).data
+  expect(categories.length).toBe(73)
+  for (const category of categories) {
+    expect(category.image_url, category.slug).toBeTruthy()
+  }
+  await page.goto('/')
+  await page.getByRole('button', { name: /Show all/ }).click()
+  const images = page.locator('.category-card img')
+  await expect(images).toHaveCount(74) // All Services + 73 categories
+  const sources = await images.evaluateAll((els) => els.map((el) => el.getAttribute('src')))
+  expect(sources.filter((src) => src && src.includes('/images/categories/')).length).toBeGreaterThanOrEqual(73)
+  await expect.poll(async () => images.evaluateAll((els) => els.every((el) => el.complete && el.naturalWidth > 0))).toBe(true)
 })

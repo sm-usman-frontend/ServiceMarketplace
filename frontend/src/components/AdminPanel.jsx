@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '../services/api.js'
+import { categoryImage } from '../data/serviceCatalog.js'
 
 const SECTIONS = [
   ['overview', 'adminOverview', '📊'], ['pending', 'adminPending', '⏳'], ['providers', 'adminProviders', '🛠️'],
@@ -28,27 +29,45 @@ function EyePassword({ id, label, value, onChange, autoComplete = 'current-passw
   )
 }
 
-const rowsOf = (data) => data?.data?.data || data?.data || []
 
-function CategoryEditor({ category, onSave }) {
-  const [draft, setDraft] = useState({
-    name: category.name || '',
-    ur: category.translations?.ur || '',
-    roman: category.translations?.roman || '',
-    image_url: category.image_url || '',
-  })
-  return <article className="provider-card mb-2">
-    <strong>{category.slug}</strong> · {category.is_active ? 'Active' : 'Disabled'}
-    <div className="row g-2 mt-1">
-      <div className="col-md-4"><label className="form-label">English title</label><input className="form-control" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></div>
-      <div className="col-md-4"><label className="form-label">Urdu title</label><input className="form-control" value={draft.ur} onChange={(e) => setDraft({ ...draft, ur: e.target.value })} /></div>
-      <div className="col-md-4"><label className="form-label">Roman Urdu title</label><input className="form-control" value={draft.roman} onChange={(e) => setDraft({ ...draft, roman: e.target.value })} /></div>
-      <div className="col-12"><label className="form-label">Category image URL</label><input type="url" className="form-control" placeholder="https://…" value={draft.image_url} onChange={(e) => setDraft({ ...draft, image_url: e.target.value })} /></div>
-      {draft.image_url && <div className="col-12"><img src={draft.image_url} alt="Category preview" style={{ width: 120, height: 76, objectFit: 'cover', borderRadius: 10 }} /></div>}
-      <div className="col-12 d-flex gap-2"><button className="btn btn-sm btn-primary" onClick={() => onSave(category.id, { name: draft.name, image_url: draft.image_url || null, translations: { ur: draft.ur || null, roman: draft.roman || null } })}>Save category</button><button className="btn btn-sm btn-outline-secondary" onClick={() => onSave(category.id, { is_active: !category.is_active })}>{category.is_active ? 'Disable' : 'Enable'}</button></div>
+function CategoryImageEditor({ category, act }) {
+  const { t } = useTranslation()
+  const [url, setUrl] = useState('')
+  const upload = (event) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+    const body = new FormData(); body.append('image', file)
+    act(() => api.post(`/admin/categories/${category.id}/image`, body), t('imageSaved'))
+    event.target.value = ''
+  }
+  return (
+    <div className="d-flex gap-3 mt-3 flex-wrap align-items-start">
+      <img className="admin-cat-img" src={categoryImage(category.slug, category.image_url)} alt="" loading="lazy" />
+      <div className="flex-grow-1" style={{ minWidth: 240 }}>
+        <strong>{t('categoryImage')}</strong>{' '}
+        <span className="badge bg-secondary">{category.is_custom_image ? t('customImage') : t('defaultImage')}</span>
+        <div className="d-flex gap-2 mt-2 flex-wrap align-items-center">
+          <label className="btn btn-sm btn-outline-primary mb-0">
+            {t('uploadImage')}
+            <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={upload} />
+          </label>
+          {category.is_custom_image && (
+            <button type="button" className="btn btn-sm btn-outline-warning"
+              onClick={() => act(() => api.post(`/admin/categories/${category.id}/image`, { reset: true }), t('imageSaved'))}>
+              {t('resetDefaultImage')}
+            </button>
+          )}
+        </div>
+        <form className="d-flex gap-2 mt-2" onSubmit={(e) => { e.preventDefault(); if (url.trim()) act(() => api.post(`/admin/categories/${category.id}/image`, { image_url: url.trim() }), t('imageSaved')) }}>
+          <input className="form-control form-control-sm" type="url" placeholder={t('imageUrl')} value={url} onChange={(e) => setUrl(e.target.value)} />
+          <button className="btn btn-sm btn-primary" type="submit">{t('saveImage')}</button>
+        </form>
+      </div>
     </div>
-  </article>
+  )
 }
+
+const rowsOf = (data) => data?.data?.data || data?.data || []
 
 export default function AdminPanel({ onLogout }) {
   const { t } = useTranslation()
@@ -268,7 +287,17 @@ export default function AdminPanel({ onLogout }) {
             <div className="col-md-5"><input className="form-control" placeholder={t('slugOptional')} value={newCategory.slug} onChange={(e) => setNewCategory({ ...newCategory, slug: e.target.value })} /></div>
             <div className="col-md-2"><button className="btn btn-primary w-100">{t('addCategory')}</button></div>
           </form>
-          {categories.map((c) => <CategoryEditor key={c.id} category={c} onSave={(id, patch) => act(() => api.patch(`/admin/categories/${id}`, patch))} />)}
+          {categories.map((c) => (
+            <article className="provider-card mb-2" key={c.id}>
+              <strong>{c.name}</strong> · {c.is_active ? 'Active' : 'Disabled'}
+              {c.translations?.ur && <span> · {c.translations.ur}</span>}{c.translations?.roman && <span> · {c.translations.roman}</span>}
+              <CategoryImageEditor category={c} act={act} />
+              <div className="d-flex gap-2 mt-2">
+                <button className="btn btn-sm btn-outline-secondary" onClick={() => act(() => api.patch(`/admin/categories/${c.id}`, { is_active: !c.is_active }))}>{c.is_active ? t('disable') : t('enable')}</button>
+                <button className="btn btn-sm btn-outline-danger" onClick={() => act(() => api.delete(`/admin/categories/${c.id}`))}>Delete</button>
+              </div>
+            </article>
+          ))}
           <h3 className="mt-4">{t('subcategories')}</h3>
           <form className="row g-2 mb-3" onSubmit={(e) => { e.preventDefault(); act(() => api.post('/admin/subcategories', newSubcategory)); setNewSubcategory({ category_id: '', name: '', slug: '', is_active: true, translations: { en: '', ur: '', roman: '' } }) }}>
             <div className="col-md-3"><select className="form-select" required value={newSubcategory.category_id} onChange={(e) => setNewSubcategory({ ...newSubcategory, category_id: e.target.value })}><option value="">-- {t('category')} --</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>

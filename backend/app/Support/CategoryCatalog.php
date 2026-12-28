@@ -96,11 +96,15 @@ class CategoryCatalog
     {
         foreach (self::all() as $index => $entry) {
             $slug = Str::slug($entry['name']);
-            DB::table('categories')->updateOrInsert(
-                ['slug' => $slug],
-                ['name' => $entry['name'], 'slug' => $slug, 'sort_order' => $index + 1,
-                 'is_active' => true, 'deleted_at' => null, 'updated_at' => now(), 'created_at' => now()]
-            );
+            $existing = DB::table('categories')->where('slug', $slug)->first();
+            $defaultImage = CategoryImage::defaultPath($slug);
+            // Super Admin ki badli hui image kabhi overwrite na ho.
+            $imagePath = ($existing && !empty($existing->image_path ?? null) && !CategoryImage::isDefault($existing->image_path, $slug))
+                ? $existing->image_path : $defaultImage;
+            $values = ['name' => $entry['name'], 'slug' => $slug, 'sort_order' => $index + 1,
+                 'is_active' => true, 'deleted_at' => null, 'updated_at' => now(), 'created_at' => $existing->created_at ?? now()];
+            if (\Illuminate\Support\Facades\Schema::hasColumn('categories', 'image_path')) $values['image_path'] = $imagePath;
+            DB::table('categories')->updateOrInsert(['slug' => $slug], $values);
             $categoryId = DB::table('categories')->where('slug', $slug)->value('id');
             foreach (['en' => $entry['name'], 'ur' => $entry['ur'], 'roman' => $entry['roman']] as $locale => $name) {
                 DB::table('category_translations')->updateOrInsert(

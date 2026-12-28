@@ -7,6 +7,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Models\ProviderProfile;
 use App\Support\AppNotification;
+use App\Support\CategoryImage;
+use Illuminate\Support\Facades\Storage;
 
 class ProviderController extends Controller
 {
@@ -187,7 +189,7 @@ class ProviderController extends Controller
             'generator' => 'generator-repair', 'جنریٹر' => 'generator-repair',
             'pump' => 'water-pump-repair', 'motor pump' => 'water-pump-repair', 'پمپ' => 'water-pump-repair',
             'gardener' => 'gardener', 'mali' => 'gardener', 'مالی' => 'gardener',
-            'labour' => 'labour-helper', 'labor' => 'labour-helper', 'mazdoor' => 'labour-helper', 'مزدور' => 'labour-helper',
+            'labour' => 'labourhelper', 'labor' => 'labourhelper', 'mazdoor' => 'labourhelper', 'مزدور' => 'labourhelper',
             'pest control' => 'pest-control', 'spray' => 'pest-control',
             'mechanic' => 'mechanic', 'mistri mechanic' => 'mechanic', 'مکینک' => 'mechanic',
             'car mechanic' => 'car-mechanic', 'gari wala' => 'car-mechanic', 'گاڑی والا' => 'car-mechanic',
@@ -310,7 +312,7 @@ class ProviderController extends Controller
 
         $select = [
             'provider_profiles.id', 'users.name', 'users.id as user_id',
-            'categories.name as category', 'categories.slug as category_slug',
+            'categories.name as category', 'categories.slug as category_slug', 'categories.image_path as category_image_path', 'provider_profiles.profile_photo_path',
             'provider_profiles.business_name', 'provider_profiles.description',
             'provider_profiles.province', 'provider_profiles.city', 'provider_profiles.area',
             'provider_profiles.service_radius_km', 'provider_profiles.experience_years',
@@ -341,6 +343,8 @@ class ProviderController extends Controller
                     }
                     $provider->distance_km = $distance === null ? null : round($distance, 1);
                     unset($provider->latitude, $provider->longitude);
+                    $provider->category_image_url = CategoryImage::url($provider->category_image_path ?? null, $provider->category_slug ?? null);
+                    $provider->profile_photo_url = !empty($provider->profile_photo_path) ? '/storage/'.ltrim($provider->profile_photo_path,'/') : null;
                     return $provider;
                 })->filter(fn ($provider) => $radius === null
                     || ($provider->distance_km !== null && $provider->distance_km <= $radius))
@@ -355,7 +359,13 @@ class ProviderController extends Controller
             ]);
         }
 
-        return response()->json($query->select([...$select, ...$ratingSelect])->paginate($perPage));
+        $page = $query->select([...$select, ...$ratingSelect])->paginate($perPage);
+        $page->getCollection()->transform(function ($provider) {
+            $provider->category_image_url = CategoryImage::url($provider->category_image_path ?? null, $provider->category_slug ?? null);
+            $provider->profile_photo_url = !empty($provider->profile_photo_path) ? '/storage/'.ltrim($provider->profile_photo_path, '/') : null;
+            return $provider;
+        });
+        return response()->json($page);
     }
 
     /** Guest location filter values (province -> city -> area) from live listings. */
@@ -382,7 +392,11 @@ class ProviderController extends Controller
             ->where('provider_profiles.is_active', true)
             ->where('categories.is_active', true)
             ->whereNull('provider_profiles.deleted_at')
-            ->first(['provider_profiles.id','users.id as user_id','users.name','categories.name as category','categories.slug as category_slug','provider_profiles.business_name','provider_profiles.description','provider_profiles.province','provider_profiles.city','provider_profiles.area','provider_profiles.service_radius_km','provider_profiles.experience_years','provider_profiles.indicative_rate','provider_profiles.languages','provider_profiles.skills',DB::raw("(SELECT GROUP_CONCAT(name, ', ') FROM provider_skills WHERE provider_skills.provider_profile_id = provider_profiles.id) as skills_list")]);
+            ->first(['provider_profiles.id','users.id as user_id','users.name','categories.name as category','categories.slug as category_slug','categories.image_path as category_image_path','provider_profiles.profile_photo_path','provider_profiles.business_name','provider_profiles.description','provider_profiles.province','provider_profiles.city','provider_profiles.area','provider_profiles.service_radius_km','provider_profiles.experience_years','provider_profiles.indicative_rate','provider_profiles.languages','provider_profiles.skills',DB::raw("(SELECT GROUP_CONCAT(name, ', ') FROM provider_skills WHERE provider_skills.provider_profile_id = provider_profiles.id) as skills_list")]);
+        if ($profile) {
+            $profile->category_image_url = CategoryImage::url($profile->category_image_path ?? null, $profile->category_slug ?? null);
+            $profile->profile_photo_url = !empty($profile->profile_photo_path) ? '/storage/'.ltrim($profile->profile_photo_path, '/') : null;
+        }
         return $profile ? response()->json(['data' => $profile]) : response()->json(['message' => 'Provider not found'], 404);
     }
 }

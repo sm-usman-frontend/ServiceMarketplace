@@ -1,6 +1,5 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { BrowserRouter, HashRouter, NavLink, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Capacitor } from '@capacitor/core'
+import { BrowserRouter, NavLink, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { api, apiConfigError, clearAuthToken, currentServerAddress, getAuthToken, isNativeApp, normalizeServerAddress, saveServerAddress, setAuthToken, testServerConnection } from './services/api.js'
 import { FALLBACK_CATEGORIES, LOGO_SRC, catalogEntry, categoryImage, localizedCategoryName } from './data/serviceCatalog.js'
@@ -113,7 +112,7 @@ function Layout({ children }) {
           <nav className="desktop-nav" aria-label="Main navigation">
             <NavLink to="/">{t('find')}</NavLink>
             <NavLink to="/contractor">{t('contractor')}</NavLink>
-            {token ? <><NavLink to="/dashboard">{t('dashboard')}</NavLink><NavLink to="/notifications">{t('notifications')}</NavLink><button onClick={logout}>{t('logout')}</button></> : <><NavLink to="/login">{t('login')}</NavLink><NavLink to="/login?mode=register">{t('signup')}</NavLink></>}
+            {token ? <><NavLink to="/dashboard">{t('dashboard')}</NavLink><NavLink to="/notifications">{t('notifications')}</NavLink><button onClick={logout}>{t('logout')}</button></> : <NavLink to="/login">{t('login')}</NavLink>}
           </nav>
         </div>
       </header>
@@ -126,11 +125,10 @@ function Layout({ children }) {
       <NotificationPopup />
       <ServiceBot />
       <nav className="bottom-nav" aria-label="Mobile navigation">
-        <NavLink to="/"><MobileNavIcon kind="search" /><span>{t('find')}</span></NavLink>
-        <NavLink to="/contractor"><MobileNavIcon kind="tools" /><span>{t('contractor')}</span></NavLink>
-        {token && <NavLink to="/dashboard"><MobileNavIcon kind="dashboard" /><span>{t('dashboard')}</span></NavLink>}
-        <NavLink to="/notifications"><MobileNavIcon kind="bell" /><span>{t('notifications')}</span></NavLink>
-        {token && <button type="button" className="mobile-logout" onClick={logout}><MobileNavIcon kind="logout" /><span>{t('logout')}</span></button>}
+        <NavLink to="/"><span className="nav-icon">⌂</span><span>{t('find')}</span></NavLink>
+        <NavLink to="/contractor"><span className="nav-icon">◫</span><span>{t('contractor')}</span></NavLink>
+        {token ? <NavLink to="/dashboard"><span className="nav-icon">◉</span><span>{t('dashboard')}</span></NavLink> : <NavLink to="/login"><span className="nav-icon">○</span><span>{t('login')}</span></NavLink>}
+        <NavLink to="/notifications"><span className="nav-icon">♢</span><span>{t('notifications')}</span></NavLink>
       </nav>
     </div>
   )
@@ -153,17 +151,6 @@ class ErrorBoundary extends Component {
       </div>
     )
   }
-}
-
-function MobileNavIcon({ kind }) {
-  const paths = {
-    search: <><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></>,
-    tools: <><path d="M14 6a5 5 0 0 0-6.5 6.5L3 17l4 4 4.5-4.5A5 5 0 0 0 18 10l-3 3-4-4 3-3Z" /><path d="m4 4 4 4" /></>,
-    dashboard: <><rect x="3" y="3" width="8" height="8" rx="1.5" /><rect x="13" y="3" width="8" height="5" rx="1.5" /><rect x="13" y="10" width="8" height="11" rx="1.5" /><rect x="3" y="13" width="8" height="8" rx="1.5" /></>,
-    bell: <><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 21h4" /></>,
-    logout: <><path d="M10 17l5-5-5-5" /><path d="M15 12H3" /><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" /></>,
-  }
-  return <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[kind]}</svg>
 }
 
 function ServerAddressSettings({ alwaysOpen = false }) {
@@ -274,8 +261,9 @@ function ProviderCard({ provider }) {
   const place = [provider.area, provider.city, provider.province].filter(Boolean).join(', ')
   return (
     <article className="provider-card">
+      <div className="provider-card-bg" style={{ backgroundImage: `url(${categoryImage(provider.category_slug || provider.category, provider.category_image_url)})` }} aria-hidden="true" />
       <div className="provider-card-head">
-        <img className="provider-thumb" src={categoryImage(provider.category)} alt="" loading="lazy" />
+        <img className="provider-thumb" src={provider.profile_photo_url ? categoryImage(null, provider.profile_photo_url) : categoryImage(provider.category_slug || provider.category, provider.category_image_url)} alt="" loading="lazy" />
         <div>
           <h3><NavLink to={`/providers/${provider.id}`}>{provider.business_name || provider.name}</NavLink></h3>
           <p className="provider-meta">{provider.category}{place ? ` · ${place}` : ''}</p>
@@ -331,7 +319,7 @@ function SearchPage() {
       id: item.id ?? item.slug,
       slug: item.slug,
       name: localizedCategoryName(item, i18n.language),
-      image: item.image_url || categoryImage(item.slug),
+      image: categoryImage(item.slug, item.image_url),
     }))
   }, [apiCategories, i18n.language])
 
@@ -557,7 +545,6 @@ function SearchPage() {
         <span className="status-chip status-chip-light mb-3">{t('trustedChip')}</span>
         <h1>{t('findProvider')}</h1>
         <p>{t('heroSubtitle')}</p>
-        {isGuest && <div className="home-auth-actions"><NavLink className="btn btn-light" to="/login">{t('login')}</NavLink><NavLink className="btn btn-warning" to="/login?mode=register">{t('signup')}</NavLink></div>}
         <div className="search-panel">
           <div className="row g-2">
             <div className="col-12">
@@ -697,7 +684,6 @@ function AuthPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const [mode, setMode] = useState(searchParams.get('mode') === 'register' ? 'register' : 'login')
-  const [registrationRoleChosen, setRegistrationRoleChosen] = useState(['customer', 'provider'].includes(searchParams.get('role')))
   const [login, setLogin] = useState({ mobile: '', password: '' })
   const [form, setForm] = useState({
     name: '', mobile: '', email: '', password: '', password_confirmation: '',
@@ -807,11 +793,7 @@ function AuthPage() {
       )}
       <ServerAddressSettings alwaysOpen={Boolean(apiConfigError)} />
       <div className="form-card">
-        <div className="auth-mode-switch" role="tablist" aria-label={t('accountAccess')}>
-          <button type="button" role="tab" aria-selected={mode === 'login'} className={mode === 'login' ? 'active' : ''} onClick={() => setMode('login')}>{t('login')}</button>
-          <button type="button" role="tab" aria-selected={mode === 'register'} className={mode === 'register' ? 'active' : ''} onClick={() => { setMode('register'); setRegistrationRoleChosen(['customer', 'provider'].includes(searchParams.get('role'))) }}>{t('signup')}</button>
-        </div>
-        <h1>{mode === 'login' ? t('login') : t('signup')}</h1>
+        <h1>{mode === 'login' ? t('login') : t('register')}</h1>
         {message && <div className="alert alert-info">{message}</div>}
         {mode === 'login' ? (
           <form onSubmit={loginSubmit} className="row g-3">
@@ -828,28 +810,14 @@ function AuthPage() {
               <button type="button" className="btn btn-link p-0 align-baseline" onClick={() => { setForm((current) => ({ ...current, role: 'provider' })); setMode('register') }}>{t('providerRegister')}</button>
             </div>
           </form>
-        ) : !registrationRoleChosen ? (
-          <div className="register-role-picker">
-            <p>{t('chooseAccountType')}</p>
-            <div className="register-role-grid">
-              <button type="button" className="register-role-card" onClick={() => { setForm((current) => ({ ...current, role: 'customer' })); setRegistrationRoleChosen(true) }}>
-                <img src={categoryImage('house-cleaner')} alt="" />
-                <strong>{t('customer')}</strong><span>{t('customerSignupHint')}</span>
-              </button>
-              <button type="button" className="register-role-card" onClick={() => { setForm((current) => ({ ...current, role: 'provider' })); setRegistrationRoleChosen(true) }}>
-                <img src={categoryImage('electrician')} alt="" />
-                <strong>{t('providerRegister')}</strong><span>{t('providerSignupHint')}</span>
-              </button>
-            </div>
-          </div>
         ) : (
           <form onSubmit={register} className="row g-3">
-            <div className="col-12 selected-register-role"><span>{form.role === 'provider' ? t('providerRegister') : t('customer')}</span><button type="button" className="btn btn-link p-0" onClick={() => setRegistrationRoleChosen(false)}>{t('changeAccountType')}</button></div>
             <div className="col-md-6"><label className="form-label" htmlFor="registerName">{t('name')}</label><input id="registerName" autoComplete="name" className="form-control" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
             <div className="col-md-6"><label className="form-label" htmlFor="registerMobile">{t('mobile')}</label><input id="registerMobile" type="tel" inputMode="tel" autoComplete="tel" className="form-control" required value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} /></div>
             <div className="col-md-6"><label className="form-label" htmlFor="registerEmail">{t('emailOptional')}</label><input id="registerEmail" type="email" autoComplete="email" className="form-control" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
             <div className="col-md-6"><PasswordInput id="registerPassword" label={t('password')} minLength="8" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></div>
             <div className="col-md-6"><PasswordInput id="registerConfirmation" label={t('confirmPassword')} minLength="8" autoComplete="new-password" value={form.password_confirmation} onChange={(e) => setForm({ ...form, password_confirmation: e.target.value })} /></div>
+            <div className="col-md-6"><label className="form-label" htmlFor="registerRole">{t('role')}</label><select id="registerRole" className="form-select" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}><option value="customer">{t('customer')}</option><option value="provider">{t('providerRegister')}</option></select></div>
             {form.role === 'provider' && (<>
               <div className="col-md-6">
                 <label className="form-label" htmlFor="registerCategory">{t('mainService')}</label>
@@ -953,8 +921,8 @@ function ProviderDetailPage() {
   }
   const place=provider?[provider.area,provider.city,provider.province].filter(Boolean).join(', '):''
   return <Layout>{error&&<div className="alert alert-danger">{error}</div>}<div className="form-card">{provider&&<>
-    <div className="provider-detail-head">
-      <img className="provider-detail-img" src={categoryImage(provider.category)} alt="" />
+    <div className="provider-detail-head" style={{ backgroundImage: `linear-gradient(rgba(8,32,48,.55),rgba(8,32,48,.55)), url(${categoryImage(provider.category_slug || provider.category, provider.category_image_url)})` }}>
+      <img className="provider-detail-img" src={provider.profile_photo_url ? categoryImage(null, provider.profile_photo_url) : categoryImage(provider.category_slug || provider.category, provider.category_image_url)} alt="" />
       <div>
         <h1>{provider.business_name||provider.name}</h1>
         <p className="provider-meta">{provider.category}{place?` · ${place}`:''}</p>
@@ -1112,7 +1080,7 @@ function DashboardPage() {
 
   return (
     <Layout>
-      <section className="dash-hero">
+      <section className="dash-hero" style={provider?.category ? { backgroundImage: `linear-gradient(rgba(8,32,48,.68),rgba(8,32,48,.68)), url(${categoryImage(provider.category.slug, provider.category.image_url)})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
         <div className="dash-hero-main">
           {provider?.profile_photo_url
             ? <img className="dash-avatar" src={provider.profile_photo_url} alt="" />
@@ -1699,22 +1667,6 @@ function AdminPage() {
   return <Layout><AdminPanel onLogout={logout} /></Layout>
 }
 
-class AppErrorBoundary extends Component {
-  constructor(props) {
-    super(props)
-    this.state = { hasError: false }
-  }
-
-  static getDerivedStateFromError() {
-    return { hasError: true }
-  }
-
-  render() {
-    if (!this.state.hasError) return this.props.children
-    return <main className="app-error-page" role="alert"><div className="app-error-card"><span className="app-error-mark" aria-hidden="true">!</span><h1>Page could not be loaded</h1><p>Please try again. Your account and saved information are unchanged.</p><div><button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Reload page</button><a className="btn btn-outline-primary" href={Capacitor.isNativePlatform() ? '#/' : '/'}>Go to home</a></div></div></main>
-  }
-}
-
 function SplashOverlay() {
   const [visible,setVisible]=useState(true)
   useEffect(()=>{const timer=window.setTimeout(()=>setVisible(false),900);return()=>window.clearTimeout(timer)},[])
@@ -1723,6 +1675,5 @@ function SplashOverlay() {
 }
 
 export default function App() {
-  const Router = Capacitor.isNativePlatform() ? HashRouter : BrowserRouter
-  return <><SplashOverlay/><Router><AppErrorBoundary><Routes><Route path="/" element={<SearchPage/>}/><Route path="/login" element={<AuthPage/>}/><Route path="/provider/apply" element={<Navigate to="/login?mode=register&role=provider" replace />}/><Route path="/provider/activate" element={<ProviderActivationPage/>}/><Route path="/providers/:id" element={<ProviderDetailPage/>}/><Route path="/contractor" element={<ContractorPage/>}/><Route path="/office" element={<OfficePage/>}/><Route path="/admin" element={<AdminPage/>}/><Route path="/dashboard" element={<DashboardPage/>}/><Route path="/notifications" element={<NotificationsPage/>}/><Route path="/notification-preferences" element={<NotificationPreferencesPage/>}/><Route path="/otp" element={<OtpPage/>}/><Route path="/password/reset" element={<PasswordResetPage/>}/><Route path="/media" element={<MediaPage/>}/><Route path="/account/delete" element={<AccountDeletionPage/>}/><Route path="*" element={<Navigate to="/" replace />}/></Routes></AppErrorBoundary></Router></>
+  return <><SplashOverlay/><BrowserRouter><Routes><Route path="/" element={<SearchPage/>}/><Route path="/login" element={<AuthPage/>}/><Route path="/provider/apply" element={<Navigate to="/login?mode=register&role=provider" replace />}/><Route path="/provider/activate" element={<ProviderActivationPage/>}/><Route path="/providers/:id" element={<ProviderDetailPage/>}/><Route path="/contractor" element={<ContractorPage/>}/><Route path="/office" element={<OfficePage/>}/><Route path="/admin" element={<AdminPage/>}/><Route path="/dashboard" element={<DashboardPage/>}/><Route path="/notifications" element={<NotificationsPage/>}/><Route path="/notification-preferences" element={<NotificationPreferencesPage/>}/><Route path="/otp" element={<OtpPage/>}/><Route path="/password/reset" element={<PasswordResetPage/>}/><Route path="/media" element={<MediaPage/>}/><Route path="/account/delete" element={<AccountDeletionPage/>}/></Routes></BrowserRouter></>
 }

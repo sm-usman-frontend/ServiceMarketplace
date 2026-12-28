@@ -8,6 +8,8 @@ use App\Models\ProviderProfile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use App\Support\AppNotification;
+use App\Support\CategoryImage;
+use Illuminate\Support\Facades\Storage;
 
 class AdminController extends Controller
 {
@@ -72,6 +74,9 @@ class AdminController extends Controller
         $translations=DB::table('category_translations')->whereIn('category_id',$categories->pluck('id'))->get()->groupBy('category_id');
         return response()->json(['data'=>$categories->map(function($c) use($translations){
             $item=$c->toArray();
+            $item['image_url']=CategoryImage::url($c->image_path ?? null, $c->slug);
+            $item['default_image_url']=CategoryImage::defaultPath($c->slug);
+            $item['is_custom_image']=!CategoryImage::isDefault($c->image_path ?? null, $c->slug);
             $item['translations']=$translations->get($c->id,collect())->mapWithKeys(fn($row)=>[$row->locale=>$row->name]);
             return $item;
         })]);
@@ -81,7 +86,6 @@ class AdminController extends Controller
         $this->authorizeAdmin($request);
         $data=$request->validate([
             'name'=>['sometimes','string','max:100'],
-            'image_url'=>['sometimes','nullable','url','max:2048'],
             'sort_order'=>['sometimes','integer','min:0'],
             'is_active'=>['sometimes','boolean'],
             'translations'=>['sometimes','array'],
@@ -104,6 +108,41 @@ class AdminController extends Controller
             'new_values'=>json_encode($data),'ip_address'=>$request->ip(),'created_at'=>now(),'updated_at'=>now(),
         ]);
         return response()->json(['data'=>$category]);
+    }
+
+    /** Super Admin: category background image upload / URL / default reset. */
+    public function updateCategoryImage(Request $request, \App\Models\Category $category)
+    {
+        $this->authorizeAdmin($request);
+        $data=$request->validate([
+            'image'=>['nullable','image','mimes:jpg,jpeg,png,webp','max:4096'],
+            'image_url'=>['nullable','url','max:2048'],
+            'reset'=>['nullable','boolean'],
+        ]);
+        $old=$category->image_path ?? null;
+        if (!empty($data['reset'])) {
+            CategoryImage::deleteUploaded($old);
+            $category->update(['image_path'=>CategoryImage::defaultPath($category->slug)]);
+        } elseif ($request->hasFile('image')) {
+            $path=$request->file('image')->store('category-images/'.$category->id, 'public');
+            CategoryImage::deleteUploaded($old);
+            $category->update(['image_path'=>$path]);
+        } elseif (!empty($data['image_url'])) {
+            CategoryImage::deleteUploaded($old);
+            $category->update(['image_path'=>$data['image_url']]);
+        } else {
+            abort(422, 'Image file, image URL ya reset bhejein');
+        }
+        DB::table('audit_logs')->insert([
+            'user_id'=>$request->user()->id,'action'=>'category.image.updated',
+            'auditable_type'=>\App\Models\Category::class,'auditable_id'=>$category->id,
+            'new_values'=>json_encode(['image_path'=>$category->image_path]),'ip_address'=>$request->ip(),'created_at'=>now(),'updated_at'=>now(),
+        ]);
+        $item=$category->fresh()->toArray();
+        $item['image_url']=CategoryImage::url($category->image_path, $category->slug);
+        $item['default_image_url']=CategoryImage::defaultPath($category->slug);
+        $item['is_custom_image']=!CategoryImage::isDefault($category->image_path, $category->slug);
+        return response()->json(['data'=>$item]);
     }
     public function staff(Request $request)
     {

@@ -167,3 +167,11 @@
 - [x] Phone login: server address setting hamesha native app mein (banner + login screen), connection test button green/red, save sirf connected address, ghalat/purana address badalne ka rasta, saaf Roman Urdu/Urdu/English hidayat (same WiFi, serve --host=0.0.0.0)
 - [x] Version 1.03 / versionCode 103 (package, Android, iOS), workflow Node 24 + artifact ServiceMarketplace-v1.03-debug.apk
 - Tests: backend 55 passed, lint 0/0, build kamyab, E2E 20/20
+
+## Round 11 — Category background images + Super Admin image change (2026-12-28)
+- [x] Tamam 73 categories ki apni related original SVG background image (frontend/public/images/categories/<slug>.svg, gradient + trade motif: plumber wrench, electrician bolt, carpenter saw, painter roller, mason bricks, welder sparks, mechanic gear, driver wheel, cook pot, tailor scissors, barber razor, tutor book, mobile phone, solar panel, CCTV camera waghera), koi copyrighted photo/paid service nahi, kul ~292KB
+- [x] Images dikhti hain: home Popular Services cards, service dropdown, provider card background (provider photo aage), provider detail header background, provider dashboard hero background, bot provider cards
+- [x] categories.image_path column + migration; CategoryCatalog sync default image set karta hai lekin Super Admin ki badli hui image kabhi overwrite nahi karta
+- [x] Super Admin panel Categories: har category ki current image preview + Custom/Default badge, image upload (jpg/png/webp max 4MB safe validation), image URL, default par reset; endpoint POST /admin/categories/{id}/image admin-only, audit log; public API categories/providers/dashboard image_url deta hai, frontend pehle admin image phir default file
+- [x] Slug align: Door/Window, Internet/Networking, POP/Ceiling, Labour/Helper, Loading/Shifting ke backend/frontend slugs ek kiye
+- [x] Tests: backend 59 passed (581 assertions, naye 4 Round11 tests), lint 0/0, build kamyab, E2E 21/21 asal backend ke sath (home 73 cards images loaded + API image_url samet)

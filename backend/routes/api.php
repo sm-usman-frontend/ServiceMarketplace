@@ -76,6 +76,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/admin/category-proposals', [AdminController::class, 'categoryProposals'])->middleware('admin.access');
         Route::patch('/admin/category-proposals/{proposal}', [AdminController::class, 'moderateCategoryProposal'])->middleware('admin.access');
         Route::patch('/admin/categories/{category}', [AdminController::class, 'updateCategory'])->middleware('admin.access');
+        Route::post('/admin/categories/{category}/image', [AdminController::class, 'updateCategoryImage'])->middleware('admin.access');
         Route::get('/admin/settings', [AdminController::class, 'settings'])->middleware('admin.access');
         Route::put('/admin/settings', [AdminController::class, 'updateSettings'])->middleware('admin.access');
         Route::get('/admin/review-reports', [AdminController::class, 'reviewReports'])->middleware('admin.access');
