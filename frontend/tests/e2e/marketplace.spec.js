@@ -36,9 +36,13 @@ test('password reset page renders', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Send code' })).toBeVisible()
 })
 
-test('account deletion page renders', async ({ page }) => {
+test('account deletion page: guest ko login prompt, white screen nahi', async ({ page }) => {
   await page.goto('/account/delete')
-  await expect(page.getByRole('heading', { name: 'Account deletion' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Login', exact: true })).toBeVisible()
+  await page.goto('/notification-preferences')
+  await expect(page.getByRole('heading', { name: 'Login', exact: true })).toBeVisible()
+  await page.goto('/media')
+  await expect(page.getByRole('heading', { name: 'Login', exact: true })).toBeVisible()
 })
 
 test('login page accepts invalid credentials and shows clear feedback', async ({ page }) => {
@@ -285,14 +289,14 @@ test('admin route guard: login screen first, wrong password blocked, customer de
   await expect(page.getByRole('heading', { name: 'Admin Login' })).toBeVisible()
 })
 
-test('first-time Super Admin setup screen shows prefilled details', async ({ page }) => {
+test('first-time Super Admin setup screen: Admin07 username, personal details prefilled nahi', async ({ page }) => {
   await page.route('**/api/v1/admin/setup-status', (route) =>
     route.fulfill({ json: { setup_required: true } }))
   await page.goto('/admin')
   await expect(page.getByRole('heading', { name: /Create your Super Admin/ })).toBeVisible()
   await expect(page.getByLabel('Username')).toHaveValue('Admin07')
-  await expect(page.getByLabel('Email')).toHaveValue('engrusman2211@gmail.com')
-  await expect(page.getByLabel('Mobile number')).toHaveValue('03148009273')
+  await expect(page.getByLabel('Email')).toHaveValue('')
+  await expect(page.getByLabel('Mobile number')).toHaveValue('')
   await expect(page.getByRole('button', { name: 'Create Super Admin' })).toBeVisible()
   await expect(page.getByText('Super Admin Panel')).toHaveCount(0)
 })
@@ -322,8 +326,13 @@ test('provider dashboard: dynamic stats, availability, profile edit; guest redir
   await page.getByRole('link', { name: 'Dashboard' }).first().click()
   await expect(page.getByRole('heading', { name: 'Dashboard Plumbing' })).toBeVisible()
   const dismissPopup = async () => {
-    const popupOk = page.getByRole('button', { name: 'OK, understood' })
-    if (await popupOk.isVisible().catch(() => false)) await popupOk.click()
+    for (let i = 0; i < 4; i += 1) {
+      const popupOk = page.getByRole('button', { name: 'OK, understood' })
+      const visible = await popupOk.waitFor({ state: 'visible', timeout: 2500 }).then(() => true).catch(() => false)
+      if (!visible) break
+      await popupOk.click()
+      await page.waitForTimeout(300)
+    }
   }
   await dismissPopup()
   await expect(page.getByText('Profile completeness')).toBeVisible()
@@ -400,4 +409,18 @@ test('round12 three dots menu, clean footer, verified providers section, unknown
   await expect(page.locator('header').getByRole('button', { name: 'More menu' })).toBeVisible()
   await page.locator('header').getByRole('button', { name: 'More menu' }).click()
   await expect(page.getByRole('menu', { name: 'More menu' })).toBeVisible()
+})
+
+test('round13 regression: header sign up/login, three-dots, footer, verified, mobile 390 no overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: 'Sign up' }).first()).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Login' }).first()).toBeVisible()
+  await page.getByRole('button', { name: /More|menu/i }).first().click()
+  await expect(page.getByRole('link', { name: /Hire a Contractor|Contractor/i }).first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('heading', { name: /Popular Services/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Verified Providers/i })).toBeVisible()
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(1)
 })

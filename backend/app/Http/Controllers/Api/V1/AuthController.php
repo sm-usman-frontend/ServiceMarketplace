@@ -39,7 +39,7 @@ class AuthController extends Controller
         if ($request->input('email') === '') $request->merge(['email' => null]);
         $data = $request->validate([
             'name' => ['required','string','max:100'],
-            'mobile' => ['required','string','min:10','max:20','unique:users,mobile'],
+            'mobile' => ['required','string','regex:/^03\d{9}$/','unique:users,mobile'],
             'password' => ['required','confirmed',Password::min(8)],
             'role' => ['required','in:customer,provider'],
             'city' => ['required','string','max:100'],
@@ -64,6 +64,9 @@ class AuthController extends Controller
         ]);
         if ($data['role'] === 'provider' && empty($data['category_id']) && empty($data['category_slug'])) {
             return response()->json(['message' => 'Please select your main service category', 'errors' => ['category_id' => ['Please select your main service category']]], 422);
+        }
+        if (empty($data['email']) && User::where('email', $data['mobile'].'@mobile.local')->exists()) {
+            return response()->json(['message' => 'This mobile number is already registered. Please login.', 'errors' => ['mobile' => ['This mobile number is already registered.']]], 422);
         }
         $skills = self::normalizeSkills($data['skills'] ?? []);
         $locale = $data['locale'] ?? 'en';
@@ -124,9 +127,13 @@ class AuthController extends Controller
     {
         $data = $request->validate(['mobile' => ['required','string'], 'password' => ['required','string']]);
         $identifier = trim($data['mobile']);
-        $user = User::where('mobile', self::normalizeMobile($identifier))
-            ->orWhere('email', $identifier)
-            ->orWhereRaw('LOWER(username) = ?', [mb_strtolower($identifier)])->first();
+        if (str_contains($identifier, '@')) {
+            $user = User::where('email', $identifier)->first();
+        } elseif (preg_match('/^[+\d][\d\s-]*$/', $identifier)) {
+            $user = User::where('mobile', self::normalizeMobile($identifier))->first();
+        } else {
+            $user = User::whereRaw('LOWER(username) = ?', [mb_strtolower($identifier)])->first();
+        }
         if (! $user || ! Hash::check($data['password'], $user->password)) {
             return response()->json(['message' => 'Invalid mobile number or password'], 422);
         }
@@ -171,22 +178,28 @@ class AuthController extends Controller
         return response()->json(['message' => 'Password changed successfully. Other sessions have been signed out.']);
     }
     public function logout(Request $request) {
-        $request->user()->currentAccessToken()->delete();
+        $token = $request->user()->currentAccessToken();
+        if ($token && method_exists($token, 'delete')) $token->delete();
         return response()->json(['message' => 'Logged out']);
     }
     public function deleteAccount(Request $request)
     {
         $request->validate(['confirmation'=>['required','in:DELETE']]);
         $user=$request->user();
+        abort_if(in_array('super_admin', self::rolesOf($user->id), true), 422, 'Super Admin account cannot be deleted this way. Transfer the role first.');
         DB::transaction(function() use($user){
             $user->update([
                 'name'=>'Deleted User',
-                'email'=>null,
-                'mobile'=>'deleted-'.$user->id.'-'.now()->timestamp,
+                'username'=>null,
+                'email'=>'deleted-'.$user->id.'@deleted.local',
+                'mobile'=>substr('del'.$user->id.now()->timestamp, 0, 20),
                 'status'=>'inactive',
             ]);
+            DB::table('users')->where('id',$user->id)->update(['deleted_at'=>now()]);
             $user->tokens()->delete();
-            DB::table('provider_profiles')->where('user_id',$user->id)->update(['deleted_at'=>now(),'is_active'=>false,'updated_at'=>now()]);
+            DB::table('role_user')->where('user_id',$user->id)->delete();
+            DB::table('provider_profiles')->where('user_id',$user->id)->update(['deleted_at'=>now(),'is_active'=>false,'business_name'=>'Deleted Provider','description'=>'','skills'=>null,'profile_photo_path'=>null,'latitude'=>null,'longitude'=>null,'updated_at'=>now()]);
+            DB::table('provider_skills')->whereIn('provider_profile_id', DB::table('provider_profiles')->where('user_id',$user->id)->pluck('id'))->delete();
             DB::table('customer_profiles')->where('user_id',$user->id)->update(['deleted_at'=>now(),'updated_at'=>now()]);
             DB::table('notification_preferences')->where('user_id',$user->id)->delete();
         });
@@ -201,7 +214,7 @@ class AuthController extends Controller
     {
         $data=$request->validate([
             'mobile'=>['required','string','max:20'],
-            'code'=>['nullable','digits:6'],
+            'code'=>['required','digits:6'],
             'password'=>['required','confirmed',Password::min(8)],
         ]);
         $mobile=self::normalizeMobile($data['mobile']);
@@ -212,23 +225,17 @@ class AuthController extends Controller
         $record=DB::table('otp_verifications')
             ->where('mobile',$mobile)->where('purpose','password_reset')
             ->latest('id')->first();
-        if (!empty($data['code'])) {
-            // Naya flow: code isi request mein verify hota hai.
-            if (!$record || $record->verified_at || now()->gt($record->expires_at)) {
-                return response()->json($invalid,422);
-            }
-            if ($record->attempts>=5) {
-                return response()->json(['message'=>'Too many wrong attempts. Please request a new code.'],429);
-            }
-            if (!Hash::check($data['code'],$record->code_hash)) {
-                DB::table('otp_verifications')->where('id',$record->id)->increment('attempts');
-                return response()->json($invalid,422);
-            }
-        } else {
-            // Purana flow: pehle /otp/verify se verified code.
-            if (!$record || !$record->verified_at || now()->gte(now()->parse($record->verified_at)->addMinutes(30))) {
-                return response()->json($invalid,422);
-            }
+        // Code isi request mein lazmi verify hota hai; sirf number jaan kar
+        // verified-window mein password set karna band hai (takeover rok).
+        if (!$record || $record->verified_at || now()->gt($record->expires_at)) {
+            return response()->json($invalid,422);
+        }
+        if ($record->attempts>=5) {
+            return response()->json(['message'=>'Too many wrong attempts. Please request a new code.'],429);
+        }
+        if (!Hash::check($data['code'],$record->code_hash)) {
+            DB::table('otp_verifications')->where('id',$record->id)->increment('attempts');
+            return response()->json($invalid,422);
         }
         $user->update(['password'=>Hash::make($data['password'])]);
         $user->tokens()->delete();
@@ -241,7 +248,8 @@ class AuthController extends Controller
     {
         $data=$request->validate([
             'mobile'=>['required','string','max:20'],
-            'password'=>['required','confirmed',Password::min(12)],
+            'code'=>['required','digits:6'],
+            'password'=>['required','confirmed',Password::min(8)],
         ]);
         $data['mobile']=self::normalizeMobile($data['mobile']);
         $user=User::where('mobile',$data['mobile'])->first();
@@ -250,11 +258,15 @@ class AuthController extends Controller
         abort_unless($profile && $profile->application_status==='approved' && $profile->is_active,403,'Provider approval is required');
         $verified=DB::table('otp_verifications')
             ->where('mobile',$data['mobile'])->where('purpose','provider_activation')
-            ->whereNotNull('verified_at')->latest('id')->first();
-        abort_unless($verified && now()->lt(now()->parse($verified->verified_at)->addMinutes(30)),403,'Verified provider activation OTP required');
+            ->latest('id')->first();
+        abort_unless($verified && !$verified->verified_at && now()->lt($verified->expires_at) && $verified->attempts<5,403,'Invalid or expired activation code');
+        if (!Hash::check($data['code'],$verified->code_hash)) {
+            DB::table('otp_verifications')->where('id',$verified->id)->increment('attempts');
+            abort(403,'Invalid or expired activation code');
+        }
         $user->update(['password'=>Hash::make($data['password'])]);
         DB::table('provider_profiles')->where('id',$profile->id)->update(['activated_at'=>now(),'updated_at'=>now()]);
-        DB::table('otp_verifications')->where('id',$verified->id)->update(['verified_at'=>null,'updated_at'=>now()]);
+        DB::table('otp_verifications')->where('id',$verified->id)->update(['verified_at'=>null,'expires_at'=>now(),'updated_at'=>now()]);
         $user->tokens()->delete();
         return response()->json(['message'=>'Provider account activated']);
     }

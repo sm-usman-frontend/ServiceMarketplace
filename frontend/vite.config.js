@@ -8,10 +8,10 @@ import { defineConfig, loadEnv } from 'vite'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   return {
-    base: './',
     plugins: [react()],
+    optimizeDeps: { entries: ['index.html'] },
     server: {
-      host: '0.0.0.0',
+      watch: { ignored: ['**/android/**', '**/ios/**', '**/test-results/**'] },
       proxy: {
         '/api': {
           target: env.VITE_DEV_API_PROXY || 'http://127.0.0.1:8000',

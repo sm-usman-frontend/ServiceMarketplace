@@ -37,7 +37,7 @@ class DashboardController extends Controller
             ])
             ->map(function ($item) {
                 // Privacy: location/contact sirf contact_unlocked workflow mein.
-                if (!($item->status === 'contact_unlocked' && $item->contact_unlocked_at)) {
+                if (!($item->contact_unlocked_at && in_array($item->status,['contact_unlocked','in_progress','completed'],true))) {
                     $item->location = null;
                 }
                 return $item;
@@ -51,7 +51,7 @@ class DashboardController extends Controller
                 ->where('reviews.provider_id', $user->id)
                 ->orderByDesc('reviews.created_at')->limit(10)
                 ->get(['reviews.id','reviews.rating','reviews.comment','reviews.provider_response','reviews.created_at','customer.name as customer_name']);
-            $ratingAverage = DB::table('reviews')->where('provider_id', $user->id)->avg('rating');
+            $ratingAverage = DB::table('reviews')->where('provider_id', $user->id)->where('moderation_status','approved')->whereNull('deleted_at')->avg('rating');
         } else {
             $reviews = DB::table('reviews')
                 ->leftJoin('users as provider_user', 'provider_user.id', '=', 'reviews.provider_id')
@@ -118,8 +118,8 @@ class DashboardController extends Controller
                 'completed' => (int) ($statusCounts['completed'] ?? 0),
                 'cancelled' => (int) (($statusCounts['cancelled'] ?? 0) + ($statusCounts['rejected'] ?? 0)),
                 'reviews_count' => $isProvider
-                    ? DB::table('reviews')->where('provider_id', $user->id)->count()
-                    : DB::table('reviews')->where('customer_id', $user->id)->count(),
+                    ? DB::table('reviews')->where('provider_id', $user->id)->where('moderation_status','approved')->whereNull('deleted_at')->count()
+                    : DB::table('reviews')->where('customer_id', $user->id)->whereNull('deleted_at')->count(),
                 'rating_average' => $ratingAverage !== null ? round((float) $ratingAverage, 1) : null,
                 'unread_notifications' => $unread,
             ],
@@ -132,7 +132,7 @@ class DashboardController extends Controller
     /** Provider profile photo: safe image upload, sirf apni profile. */
     public function uploadPhoto(Request $request)
     {
-        $profile = DB::table('provider_profiles')->where('user_id', $request->user()->id)->first();
+        $profile = DB::table('provider_profiles')->where('user_id', $request->user()->id)->whereNull('deleted_at')->first();
         abort_unless($profile, 403, 'A provider profile is required');
         $request->validate([
             'photo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],

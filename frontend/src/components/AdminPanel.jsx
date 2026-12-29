@@ -67,7 +67,7 @@ function CategoryImageEditor({ category, act }) {
   )
 }
 
-const rowsOf = (data) => data?.data?.data || data?.data || []
+const rowsOf = (data) => { const rows = data?.data?.data ?? data?.data ?? []; return Array.isArray(rows) ? rows : [] }
 
 export default function AdminPanel({ onLogout }) {
   const { t } = useTranslation()
@@ -91,6 +91,9 @@ export default function AdminPanel({ onLogout }) {
   const [notifications, setNotifications] = useState({ rows: [], total: 0, unread: 0 })
   const [me, setMe] = useState(null)
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [loadingSection, setLoadingSection] = useState(true)
+  useEffect(() => { const timer = setTimeout(() => setDebouncedSearch(search), 400); return () => clearTimeout(timer) }, [search])
   const [newCategory, setNewCategory] = useState({ name: '', slug: '', is_active: true })
   const [newSubcategory, setNewSubcategory] = useState({ category_id: '', name: '', slug: '', is_active: true, translations: { en: '', ur: '', roman: '' } })
   const [staffMobile, setStaffMobile] = useState('')
@@ -104,8 +107,8 @@ export default function AdminPanel({ onLogout }) {
     api.get('/auth/me').then((r) => setMe(r.data)).catch(() => {})
     const bySection = {
       pending: () => api.get('/admin/providers/pending').then((r) => setPending(rowsOf(r.data))),
-      providers: () => api.get('/admin/providers', { params: { search: search || undefined } }).then((r) => setProviders(rowsOf(r.data))),
-      users: () => api.get('/admin/users', { params: { search: search || undefined } }).then((r) => setUsers(rowsOf(r.data))),
+      providers: () => api.get('/admin/providers', { params: { search: debouncedSearch || undefined } }).then((r) => setProviders(rowsOf(r.data))),
+      users: () => api.get('/admin/users', { params: { search: debouncedSearch || undefined } }).then((r) => setUsers(rowsOf(r.data))),
       requests: () => api.get('/admin/service-requests').then((r) => setRequests(rowsOf(r.data))),
       reviews: () => Promise.all([
         api.get('/admin/reviews').then((r) => setReviews(rowsOf(r.data))),
@@ -122,8 +125,11 @@ export default function AdminPanel({ onLogout }) {
       notifications: () => api.get('/admin/notifications').then((r) => setNotifications({ rows: rowsOf(r.data), total: r.data.total || 0, unread: r.data.unread || 0 })),
       audit: () => api.get('/admin/audit-logs').then((r) => setAuditLogs(rowsOf(r.data))),
     }
-    bySection[section]?.().catch(() => {})
-  }, [t, search, section])
+    const run = bySection[section]
+    if (run) {
+      run().catch((e) => setError(e.response?.data?.message || t('error'))).finally(() => setLoadingSection(false))
+    }
+  }, [t, debouncedSearch, section])
   useEffect(() => { load() }, [load])
 
   const act = async (fn, okMessage) => {
@@ -138,6 +144,7 @@ export default function AdminPanel({ onLogout }) {
   const exportRows = async (type) => {
     try {
       const response = await api.get('/admin/export', { params: { type }, responseType: 'blob' })
+      if (!String(response.headers?.['content-type'] || '').includes('text/csv')) throw new Error(t('error'))
       const url = window.URL.createObjectURL(response.data)
       const anchor = document.createElement('a')
       anchor.href = url; anchor.download = `${type}-export.csv`; anchor.click()
@@ -193,7 +200,7 @@ export default function AdminPanel({ onLogout }) {
         <nav className="admin-nav">
           {SECTIONS.map(([key, label, icon]) => (
             <button key={key} type="button" className={section === key ? 'admin-nav-active' : ''}
-              onClick={() => setSection(key)} aria-current={section === key ? 'page' : undefined}>
+              onClick={() => { setLoadingSection(true); setSection(key) }} aria-current={section === key ? 'page' : undefined}>
               <span aria-hidden="true">{icon}</span> {t(label)}
               {key === 'pending' && stats?.pending_providers > 0 && <span className="badge text-bg-warning ms-auto">{stats.pending_providers}</span>}
             </button>
@@ -209,6 +216,7 @@ export default function AdminPanel({ onLogout }) {
         <h1>{t(SECTIONS.find(([k]) => k === section)?.[1] || 'adminPanel')}</h1>
         {error && <div className="alert alert-danger">{error}</div>}
         {notice && <div className="alert alert-success">{notice}</div>}
+        {loadingSection && !['overview','export','account'].includes(section) && <p role="status">{t('loading')}</p>}
 
         {section === 'overview' && (<>
           <div className="provider-grid">

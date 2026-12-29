@@ -184,3 +184,16 @@
 - [x] Wajah fix: API is_verified bhejta hi nahi tha is liye card par Verified badge kabhi nahi aata tha; ab index/show is_verified + rating, verified=1 par reviews/rating se ranking; API rate limit 60 se 300/min (browsing par 429 aa raha tha, auth routes ki sakht limit barkarar)
 - [x] Unknown page par saaf Page not found + Home button, white screen nahi; Sign up link se register mode seedha khulta hai
 - [x] Tests: backend 61 passed (592 assertions, naye 2 Round12 verified tests), lint 0/0, build kamyab, E2E 22/22 asal backend ke sath (guest/customer/provider/admin walk samet)
+
+## Round 13 — Complete application audit + fix (2026-12-29)
+- [x] Inventory regression check: header Sign up/Login, three-dots menu, tamam routes/pages, footer, home search + Popular Services 73 images + Verified Providers, bottom nav, bot — kuch remove nahi hua, E2E regression test (mobile 390px overflow check samet) add
+- [x] Security fixes: admin CSV export se password hash/remember token hata, staff export/settings/user-status band (sirf Super Admin), CSV formula injection safai, export audit log
+- [x] OTP sakhti: password reset aur provider activation mein 6-digit code usi request mein lazmi (purana verified-window rasta band), rozana OTP cap 10, demo OTP sirf local/testing + admin setting
+- [x] Service request state machine: provider/customer seedha completed nahi kar sakte, terminal status band, location contact unlock se pehle har response mein chhupa, self-request band, provider ko nayi request notification, admin unlock par contact_unlocked_at + dono ko notification
+- [x] 500-error raaste band: array query params par 422, duplicate category slug 422, proposal dobara approve band, subcategory translation locales filter, synthetic email collision 422, domain update null arrays safe, far-future preferred_at/huge rate validation
+- [x] Account deletion: Super Admin self-delete band, user anonymize + soft delete, provider profile/skills/photo/coords safai, roles khatam
+- [x] Search: available filter + sort (nearest/rating/experience/available), LIKE wildcard escape, token limit; provider detail par rating + asal reviews list + loading state
+- [x] Frontend white-screen hifazat: poori app ErrorBoundary, dashboard/admin data-shape guards, guest login prompt notification-preferences/media/account-delete par, admin setup screen se personal email/mobile prefill hata (sirf Admin07 username), popup ek session mein ek dafa, admin search debounce + loading/error states, export error file download nahi hoti
+- [x] Teeno languages: 372/372/372 keys barabar, English mode ke Roman Urdu strings theek, ghalat saved locale par app nahi girti; .gitignore native build/public copies, Vite scan/watch android/ios ignore
+- [x] Tests: backend 68 passed (615 assertions, naye 7 Round13 tests), frontend lint 0/0, build kamyab, E2E 23/23 asal backend ke sath
+- [ ] Baqi sirf bahar ki cheezon par: domain/hosting/SSL/production MySQL, asal SMS provider, SMTP email, Apple Developer/TestFlight, Android release keystore/Play account, office asal data, legal review. Registration par OTP enforcement aur approved profile edit re-review abhi nahi (flow todne ke bajaye wazeh baqi rakha)

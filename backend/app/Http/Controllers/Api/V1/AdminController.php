@@ -19,6 +19,11 @@ class AdminController extends Controller
             ->where('role_user.user_id',$request->user()->id)->whereIn('roles.name',['super_admin','staff'])->exists();
         abort_unless($isAdmin,403,'Admin permission required');
     }
+    private function authorizeSuper(Request $request)
+    {
+        abort_unless(DB::table('role_user')->join('roles','roles.id','=','role_user.role_id')
+            ->where('role_user.user_id',$request->user()->id)->where('roles.name','super_admin')->exists(),403,'Super-admin permission required');
+    }
     public function dashboard(Request $request)
     {
         $this->authorizeAdmin($request);
@@ -161,14 +166,19 @@ class AdminController extends Controller
         abort_unless(DB::table('role_user')->join('roles','roles.id','=','role_user.role_id')
             ->where('role_user.user_id',$request->user()->id)->where('roles.name','super_admin')->exists(),403,'Super-admin permission required');
         $data=$request->validate([
-            'mobile'=>['required','string','exists:users,mobile'],
+            'mobile'=>['required','string','max:20'],
             'role'=>['required','in:staff,super_admin'],
         ]);
-        $user=DB::table('users')->where('mobile',$data['mobile'])->first();
+        $mobile=AuthController::normalizeMobile($data['mobile']);
+        $user=DB::table('users')->where('mobile',$mobile)->first();
+        abort_unless($user,422,'No user found with this mobile number');
+        abort_unless($user->status==='active',422,'Only an active user can be given a staff role');
         $roleId=DB::table('roles')->where('name',$data['role'])->value('id');
         abort_unless($roleId,422,'Role not found');
-        DB::table('role_user')->where('user_id',$user->id)->whereIn('role_id',DB::table('roles')->whereIn('name',['staff','super_admin'])->pluck('id'))->delete();
-        DB::table('role_user')->insert(['role_id'=>$roleId,'user_id'=>$user->id]);
+        DB::transaction(function() use($user,$roleId){
+            DB::table('role_user')->where('user_id',$user->id)->whereIn('role_id',DB::table('roles')->whereIn('name',['staff','super_admin'])->pluck('id'))->delete();
+            DB::table('role_user')->insert(['role_id'=>$roleId,'user_id'=>$user->id]);
+        });
         DB::table('audit_logs')->insert([
             'user_id'=>$request->user()->id,'action'=>'staff.role.assigned','auditable_type'=>\App\Models\User::class,'auditable_id'=>$user->id,
             'new_values'=>json_encode(['role'=>$data['role']]),'ip_address'=>$request->ip(),'created_at'=>now(),'updated_at'=>now(),
@@ -181,6 +191,7 @@ class AdminController extends Controller
             ->where('role_user.user_id',$request->user()->id)->where('roles.name','super_admin')->exists(),403,'Super-admin permission required');
         abort_if($request->user()->id===$staff,422,'Cannot remove the current super-admin');
         $staffRoleIds=DB::table('roles')->whereIn('name',['staff','super_admin'])->pluck('id');
+        abort_unless(DB::table('role_user')->where('user_id',$staff)->whereIn('role_id',$staffRoleIds)->exists(),404,'Staff member not found');
         DB::table('role_user')->where('user_id',$staff)->whereIn('role_id',$staffRoleIds)->delete();
         DB::table('audit_logs')->insert([
             'user_id'=>$request->user()->id,'action'=>'staff.role.removed','auditable_type'=>\App\Models\User::class,'auditable_id'=>$staff,
@@ -196,7 +207,7 @@ class AdminController extends Controller
     }
     public function updateSettings(Request $request)
     {
-        $this->authorizeAdmin($request);
+        $this->authorizeSuper($request);
         $allowed=[
             'contact_unlock_fee','lead_fee','commission_percent','subscription_enabled',
             'featured_listings_enabled','premium_profiles_enabled','contractor_project_fee',
@@ -219,7 +230,7 @@ class AdminController extends Controller
             'free_mode_enabled'=>['nullable','boolean'],
         ]);
         foreach ($allowed as $key) {
-            if (array_key_exists($key,$data)) {
+            if (array_key_exists($key,$data) && $data[$key]!==null) {
                 $value=is_bool($data[$key]) ? ($data[$key]?'true':'false') : (string)$data[$key];
                 DB::table('platform_settings')->updateOrInsert(['key'=>$key],['value'=>$value,'updated_at'=>now(),'created_at'=>now()]);
             }
@@ -242,7 +253,9 @@ class AdminController extends Controller
     {
         $this->authorizeAdmin($request);
         $data=$request->validate(['status'=>['required','in:open,reviewed,dismissed,actioned']]);
+        abort_unless(DB::table('review_reports')->where('id',$report)->exists(),404,'Review report not found');
         DB::table('review_reports')->where('id',$report)->update(['status'=>$data['status'],'updated_at'=>now()]);
+        $this->audit($request,'review.report.updated','review_report',$report,['status'=>$data['status']]);
         return response()->json(['data'=>['id'=>$report,'status'=>$data['status']]]);
     }
     public function contractorInquiries(Request $request)
@@ -263,20 +276,33 @@ class AdminController extends Controller
     }
     public function export(Request $request)
     {
-        $this->authorizeAdmin($request);
+        $this->authorizeSuper($request);
         $type=$request->validate(['type'=>['required','in:users,providers,requests,contractor_inquiries,reviews']])['type'];
         $tables=[
             'users'=>'users','providers'=>'provider_profiles','requests'=>'service_requests',
             'contractor_inquiries'=>'contractor_inquiries','reviews'=>'reviews',
         ];
         $rows=DB::table($tables[$type])->limit(10000)->get();
+        // Password hash / token kabhi export nahi honge.
+        $blocked=['password','remember_token'];
+        $rows=$rows->map(function($row) use($blocked){
+            $arr=(array)$row;
+            foreach($blocked as $col) unset($arr[$col]);
+            return (object)$arr;
+        });
+        $cell=function($v){
+            $v=(string)$v;
+            if($v!=='' && in_array($v[0],['=','+','-','@',"\t","\r"],true)) $v="'".$v;
+            return '"'.str_replace(['"', "\r","\n"],['""','',' '],$v).'"';
+        };
         $csv="\xEF\xBB\xBF";
         if ($rows->isNotEmpty()) {
-            $csv.=implode(',',array_map(fn($v)=>'"'.str_replace('"','""',(string)$v).'"',array_keys((array)$rows->first())))."\n";
+            $csv.=implode(',',array_map($cell,array_keys((array)$rows->first())))."\n";
             foreach($rows as $row){
-                $csv.=implode(',',array_map(fn($v)=>'"'.str_replace(['"', "\r","\n"],['""','',' '],(string)$v).'"',array_values((array)$row)))."\n";
+                $csv.=implode(',',array_map($cell,array_values((array)$row)))."\n";
             }
         }
+        $this->audit($request,'admin.export','export',null,['type'=>$type,'rows'=>$rows->count()]);
         return response($csv,200,['Content-Type'=>'text/csv; charset=UTF-8','Content-Disposition'=>"attachment; filename={$type}-export.csv"]);
     }
     public function createCategory(Request $request)
@@ -284,12 +310,15 @@ class AdminController extends Controller
         $this->authorizeAdmin($request);
         $data=$request->validate([
             'name'=>['required','string','max:100'],
-            'slug'=>['nullable','string','max:120'],
+            'slug'=>['nullable','string','max:120','regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/'],
             'sort_order'=>['nullable','integer','min:0'],
             'is_active'=>['nullable','boolean'],
         ]);
+        $slug=$data['slug']??Str::slug($data['name']);
+        abort_unless($slug!=='',422,'Please give an English slug for this category');
+        abort_unless(!DB::table('categories')->where('slug',$slug)->exists(),422,'A category with this slug already exists');
         $category=\App\Models\Category::create([
-            'name'=>$data['name'],'slug'=>$data['slug']??Str::slug($data['name']),
+            'name'=>$data['name'],'slug'=>$slug,
             'sort_order'=>$data['sort_order']??0,'is_active'=>$data['is_active']??true,
         ]);
         DB::table('audit_logs')->insert([
@@ -343,7 +372,7 @@ class AdminController extends Controller
             'sort_order'=>$data['sort_order']??0,'is_active'=>$data['is_active']??true,
             'created_at'=>now(),'updated_at'=>now(),
         ]);
-        foreach($data['translations']??[] as $locale=>$name){
+        foreach(array_intersect_key($data['translations']??[], array_flip(['en','ur','roman'])) as $locale=>$name){
             if($name!==null&&$name!==''){
                 DB::table('subcategory_translations')->insert([
                     'subcategory_id'=>$id,'locale'=>$locale,'name'=>$name,'created_at'=>now(),'updated_at'=>now(),
@@ -418,10 +447,13 @@ class AdminController extends Controller
         ]);
         $record=DB::table('category_proposals')->where('id',$proposal)->first();
         abort_unless($record,404,'Proposal not found');
+        abort_unless(($record->status??'pending')==='pending',422,'This proposal has already been reviewed');
         $categoryId=$record->category_id;
         if($data['status']==='approved'){
+            $slug=Str::slug($record->name);
+            abort_unless($slug!=='' && !DB::table('categories')->where('slug',$slug)->exists(),422,'A category with this name/slug already exists');
             $categoryId=\App\Models\Category::create([
-                'name'=>$record->name,'slug'=>Str::slug($record->name),
+                'name'=>$record->name,'slug'=>$slug,
                 'sort_order'=>0,'is_active'=>true,
             ])->id;
             if(trim((string)$record->subcategory)!== ''){
@@ -473,6 +505,7 @@ class AdminController extends Controller
     public function providers(Request $request)
     {
         $this->authorizeAdmin($request);
+        $request->validate(['status'=>['nullable','string','max:50'],'search'=>['nullable','string','max:100']]);
         $query=$this->providerQuery();
         if($request->filled('status')) $query->where('provider_profiles.application_status',$request->query('status'));
         if($request->filled('search')) {
@@ -499,6 +532,7 @@ class AdminController extends Controller
     public function users(Request $request)
     {
         $this->authorizeAdmin($request);
+        $request->validate(['role'=>['nullable','string','max:50'],'search'=>['nullable','string','max:100']]);
         $query=DB::table('users')->whereNull('users.deleted_at')
             ->leftJoin('role_user','role_user.user_id','=','users.id')
             ->leftJoin('roles','roles.id','=','role_user.role_id')
@@ -513,7 +547,7 @@ class AdminController extends Controller
     }
     public function updateUserStatus(Request $request, int $user)
     {
-        $this->authorizeAdmin($request);
+        $this->authorizeSuper($request);
         $data=$request->validate(['status'=>['required','in:active,inactive,suspended']]);
         abort_if($request->user()->id===$user,422,'You cannot change your own account status');
         $targetIsSuper=DB::table('role_user')->join('roles','roles.id','=','role_user.role_id')
@@ -528,6 +562,7 @@ class AdminController extends Controller
     public function serviceRequests(Request $request)
     {
         $this->authorizeAdmin($request);
+        $request->validate(['status'=>['nullable','string','max:50']]);
         $query=DB::table('service_requests')->whereNull('service_requests.deleted_at')
             ->leftJoin('users as customers','customers.id','=','service_requests.customer_id')
             ->leftJoin('users as providers','providers.id','=','service_requests.provider_id')
@@ -539,8 +574,21 @@ class AdminController extends Controller
     {
         $this->authorizeAdmin($request);
         $data=$request->validate(['status'=>['required','in:pending,under_review,approved,rejected,contact_unlocked,in_progress,completed,cancelled,disputed']]);
-        abort_unless(DB::table('service_requests')->where('id',$serviceRequest)->exists(),404,'Service request not found');
-        DB::table('service_requests')->where('id',$serviceRequest)->update(['status'=>$data['status'],'updated_at'=>now()]);
+        $sr=DB::table('service_requests')->where('id',$serviceRequest)->first();
+        abort_unless($sr,404,'Service request not found');
+        DB::table('service_requests')->where('id',$serviceRequest)->update([
+            'status'=>$data['status'],
+            'contact_unlocked_at'=>$data['status']==='contact_unlocked' ? now() : $sr->contact_unlocked_at,
+            'updated_at'=>now(),
+        ]);
+        foreach([$sr->customer_id,$sr->provider_id] as $participant){
+            DB::table('notifications')->insert([
+                'id'=>str()->uuid(),'type'=>'service_request_status',
+                'notifiable_type'=>\App\Models\User::class,'notifiable_id'=>$participant,
+                'data'=>json_encode(['service_request_id'=>$serviceRequest,'new_status'=>$data['status']]),
+                'created_at'=>now(),'updated_at'=>now(),
+            ]);
+        }
         DB::table('contact_request_status_history')->insert([
             'service_request_id'=>$serviceRequest,'changed_by'=>$request->user()->id,
             'status'=>$data['status'],'note'=>'Admin panel','created_at'=>now(),'updated_at'=>now(),
@@ -551,6 +599,7 @@ class AdminController extends Controller
     public function reviews(Request $request)
     {
         $this->authorizeAdmin($request);
+        $request->validate(['status'=>['nullable','string','max:50']]);
         $query=DB::table('reviews')->whereNull('reviews.deleted_at')
             ->leftJoin('users as customers','customers.id','=','reviews.customer_id')
             ->leftJoin('users as providers','providers.id','=','reviews.provider_id')

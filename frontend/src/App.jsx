@@ -13,15 +13,16 @@ const CURRENT_YEAR = new Date().getFullYear()
 
 function LanguageSelector() {
   const { t, i18n } = useTranslation()
-  const changeLanguage = useCallback((language) => {
+  const changeLanguage = useCallback((rawLanguage) => {
+    const language = ['en', 'ur', 'roman'].includes(rawLanguage) ? rawLanguage : 'en'
     i18n.changeLanguage(language)
-    localStorage.setItem('locale', language)
+    try { localStorage.setItem('locale', language) } catch { /* storage band ho to bhi app chale */ }
     document.documentElement.lang = language
     document.documentElement.dir = language === 'ur' ? 'rtl' : 'ltr'
   }, [i18n])
   useEffect(() => changeLanguage(i18n.language), [changeLanguage, i18n.language])
   return (
-    <select className="form-select language-select" value={i18n.language} onChange={e => changeLanguage(e.target.value)} aria-label={t('language')}>
+    <select className="form-select language-select" value={['en','ur','roman'].includes(i18n.language) ? i18n.language : 'en'} onChange={e => changeLanguage(e.target.value)} aria-label={t('language')}>
       <option value="en">English</option><option value="ur">اردو</option><option value="roman">Roman Urdu</option>
     </select>
   )
@@ -70,7 +71,15 @@ function NotificationPopup() {
     if (!getAuthToken()) return
     let cancelled = false
     api.get('/notifications/unread-popup')
-      .then((r) => { if (!cancelled && r.data.data) setPopup(r.data.data) })
+      .then((r) => {
+        if (cancelled || !r.data.data) return
+        try {
+          const shown = JSON.parse(sessionStorage.getItem('shownPopups') || '[]')
+          if (shown.includes(r.data.data.id)) return
+          sessionStorage.setItem('shownPopups', JSON.stringify([...shown, r.data.data.id]))
+        } catch { /* session storage na ho to popup normal dikhe */ }
+        setPopup(r.data.data)
+      })
       .catch(() => {})
     return () => { cancelled = true }
   }, [])
@@ -965,8 +974,11 @@ function ProviderDetailPage() {
   const [eligibleRequest,setEligibleRequest]=useState(null)
   const [reviewForm,setReviewForm]=useState({rating:5,comment:''})
   const [reviewDone,setReviewDone]=useState(false)
+  const [reviews,setReviews]=useState([])
+  const [loading,setLoading]=useState(true)
   const isGuest=!getAuthToken()
-  useEffect(()=>{api.get(`/providers/${id}`).then(r=>setProvider(r.data.data)).catch(e=>setError(e.response?.data?.message||t('providerNotFound')))},[id,t])
+  useEffect(()=>{api.get(`/providers/${id}`).then(r=>setProvider(r.data.data)).catch(e=>setError(e.response?.data?.message||t('providerNotFound'))).finally(()=>setLoading(false))},[id,t])
+  useEffect(()=>{api.get(`/providers/${id}/reviews`).then(r=>setReviews(Array.isArray(r.data.data)?r.data.data:[])).catch(()=>setReviews([]))},[id])
   useEffect(()=>{
     if(isGuest||!provider) return
     api.get('/service-requests').then(r=>{
@@ -991,7 +1003,7 @@ function ProviderDetailPage() {
     }catch(e){setMessage(e.response?.data?.message||t('error'))}
   }
   const place=provider?[provider.area,provider.city,provider.province].filter(Boolean).join(', '):''
-  return <Layout>{error&&<div className="alert alert-danger">{error}</div>}<div className="form-card">{provider&&<>
+  return <Layout>{error&&<div className="alert alert-danger">{error}</div>}{loading&&<div className="form-card text-center" role="status"><div className="spinner-border text-primary" aria-hidden="true" /><p>{t('loading')}</p></div>}<div className="form-card">{provider&&<>
     <div className="provider-detail-head" style={{ backgroundImage: `linear-gradient(rgba(8,32,48,.55),rgba(8,32,48,.55)), url(${categoryImage(provider.category_slug || provider.category, provider.category_image_url)})` }}>
       <img className="provider-detail-img" src={provider.profile_photo_url ? categoryImage(null, provider.profile_photo_url) : categoryImage(provider.category_slug || provider.category, provider.category_image_url)} alt="" />
       <div>
@@ -1005,6 +1017,8 @@ function ProviderDetailPage() {
     <div className="provider-facts">
       {provider.experience_years!=null&&provider.experience_years!==''&&<span className="fact">{provider.experience_years} {t('yearsExperience')}</span>}
       {provider.indicative_rate&&<span className="fact">{t('indicativeRate')}: Rs. {provider.indicative_rate}</span>}
+      {provider.rating_average!=null&&<span className="fact">★ {provider.rating_average} ({provider.reviews_count||0})</span>}
+      {provider.availability_status&&<span className="fact">{provider.availability_status}</span>}
     </div>
     {message&&<div className="alert alert-info mt-3">{message}</div>}
     {isGuest ? (
@@ -1018,6 +1032,7 @@ function ProviderDetailPage() {
       <form onSubmit={submitRequest} className="row g-3"><div className="col-md-6"><label className="form-label">{t('requestTitle')}</label><input className="form-control" required value={requestForm.title} onChange={e=>setRequestForm({...requestForm,title:e.target.value})}/></div><div className="col-md-6"><label className="form-label">{t('preferredDate')}</label><input type="datetime-local" className="form-control" value={requestForm.preferred_at} onChange={e=>setRequestForm({...requestForm,preferred_at:e.target.value})}/></div><div className="col-md-6"><label className="form-label">{t('location')}</label><input className="form-control" required value={requestForm.location} onChange={e=>setRequestForm({...requestForm,location:e.target.value})}/></div><div className="col-md-6"><label className="form-label">{t('contactPreference')}</label><select className="form-select" value={requestForm.contact_preference} onChange={e=>setRequestForm({...requestForm,contact_preference:e.target.value})}><option value="chat">Chat</option><option value="phone">Phone</option><option value="email">Email</option></select></div><div className="col-12"><label className="form-label">{t('description')}</label><textarea className="form-control" required value={requestForm.description} onChange={e=>setRequestForm({...requestForm,description:e.target.value})}/></div><div className="col-12 form-check ms-2"><input id="requestConsent" type="checkbox" className="form-check-input" required checked={requestForm.consent} onChange={e=>setRequestForm({...requestForm,consent:e.target.checked})}/><label className="form-check-label" htmlFor="requestConsent">{t('consent')}</label></div><div className="col-12"><button className="btn btn-primary">{t('submitRequest')}</button></div></form>
     </>)}
     <hr/><h2>{t('reviewsAndComments')}</h2>
+    {reviews.length>0 ? <div className="review-list">{reviews.map(review=><article key={review.id} className="review-item"><strong>{'★'.repeat(Math.max(0,Math.min(5,Number(review.rating)||0)))}</strong> <span>{review.customer_name}</span>{review.comment&&<p>{review.comment}</p>}{review.provider_response&&<p className="provider-response">{review.provider_response}</p>}</article>)}</div> : <p>{t('noRatingYet')}</p>}
     {isGuest ? (
       <div className="guest-prompt">
         <p>{t('loginToContinue')}</p>
@@ -1048,14 +1063,27 @@ function DashboardPage() {
   const [error, setError] = useState('')
   const language = ['en', 'ur', 'roman'].includes(i18n.language) ? i18n.language : 'en'
 
+  const applyData = (raw) => {
+    const safe = raw && typeof raw === 'object' ? raw : {}
+    const normalized = {
+      ...safe,
+      user: safe.user && typeof safe.user === 'object' ? safe.user : { name: '' },
+      stats: safe.stats && typeof safe.stats === 'object' ? safe.stats : {},
+      recent_requests: Array.isArray(safe.recent_requests) ? safe.recent_requests : [],
+      reviews: Array.isArray(safe.reviews) ? safe.reviews : [],
+      notifications: Array.isArray(safe.notifications) ? safe.notifications : [],
+    }
+    setData(normalized)
+    if (normalized.provider) {
+      setForm({ ...normalized.provider })
+      const rawSkills = normalized.provider.skills
+      setSkills(Array.isArray(rawSkills) ? rawSkills : String(rawSkills || '').split(',').map(x => x.trim()).filter(Boolean))
+    }
+  }
   const load = async () => {
     try {
       const r = await api.get('/me/dashboard')
-      setData(r.data.data)
-      if (r.data.data.provider) {
-        setForm({ ...r.data.data.provider })
-        setSkills(r.data.data.provider.skills || [])
-      }
+      applyData(r.data.data)
     } catch (e) {
       if (e.response?.status === 401) { navigate('/login'); return }
       setError(e.response?.data?.message || t('loginRequired'))
@@ -1063,12 +1091,9 @@ function DashboardPage() {
   }
   useEffect(() => {
     if (!getAuthToken()) { navigate('/login'); return }
-    api.get('/me/dashboard').then(r => {
-      setData(r.data.data)
-      if (r.data.data.provider) { setForm({ ...r.data.data.provider }); setSkills(r.data.data.provider.skills || []) }
-    }).catch(e => {
+    api.get('/me/dashboard').then(r => applyData(r.data.data)).catch(e => {
       if (e.response?.status === 401) navigate('/login')
-      else setError(e.response?.data?.message || 'Error')
+      else setError(e.response?.data?.message || t('error'))
     })
     api.get('/categories').then(r => setCategories(r.data.data || [])).catch(() => setCategories([]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1078,7 +1103,7 @@ function DashboardPage() {
   if (!data) return <Layout><div className="alert alert-danger">{error}</div></Layout>
 
   const provider = data.provider
-  const stats = data.stats
+  const stats = data.stats || {}
   const statusLabel = (s) => ({
     pending: t('statusPending'), under_review: t('statusUnderReview'), approved: t('statusApproved'),
     contact_unlocked: t('statusApproved'), in_progress: t('statusInProgress'), completed: t('statusCompleted'),
@@ -1132,7 +1157,7 @@ function DashboardPage() {
   }
   const submitReview = async (requestId) => {
     const rating = window.prompt(t('reviewRating'), '5')
-    if (!rating) return
+    if (!rating || ![1,2,3,4,5].includes(Number(rating))) return
     const comment = window.prompt(t('reviewComment'), '') || ''
     try { await api.post('/reviews', { service_request_id: requestId, rating: Number(rating), comment }); setMessage(t('reviewSubmitted')); await load() }
     catch (e) { setError(e.response?.data?.message || t('error')) }
@@ -1391,12 +1416,17 @@ function NotificationsPage() {
     </Layout>
   )
 }
+function GuestLoginPrompt() {
+  const { t } = useTranslation()
+  return <Layout><div className="form-card text-center"><h1>{t('login')}</h1><p>{t('loginToContinue')}</p><NavLink className="btn btn-primary" to="/login">{t('loginNow')}</NavLink></div></Layout>
+}
 function NotificationPreferencesPage() {
   const { t }=useTranslation()
   const [prefs,setPrefs]=useState({in_app:true,email:false,sms:false,locale:'en'})
   const [message,setMessage]=useState('')
   useEffect(()=>{api.get('/notification-preferences').then(r=>{if(r.data.data)setPrefs(current=>({...current,...r.data.data}))}).catch(()=>{})},[])
   const save=async e=>{e.preventDefault();try{await api.put('/notification-preferences',prefs);setMessage(t('preferencesSaved'))}catch(e){setMessage(e.response?.data?.message||t('error'))}}
+  if (!getAuthToken()) return <GuestLoginPrompt />
   return <Layout><div className="form-card"><h1>{t('notificationPreferences')}</h1>{message&&<div className="alert alert-info">{message}</div>}<form onSubmit={save} className="row g-3"><div className="col-12 form-check ms-2"><input id="inApp" type="checkbox" className="form-check-input" checked={!!prefs.in_app} onChange={e=>setPrefs({...prefs,in_app:e.target.checked})}/><label className="form-check-label" htmlFor="inApp">{t('inAppNotifications')}</label></div><div className="col-12 form-check ms-2"><input id="emailPref" type="checkbox" className="form-check-input" checked={!!prefs.email} onChange={e=>setPrefs({...prefs,email:e.target.checked})}/><label className="form-check-label" htmlFor="emailPref">{t('emailNotifications')}</label></div><div className="col-12 form-check ms-2"><input id="smsPref" type="checkbox" className="form-check-input" checked={!!prefs.sms} onChange={e=>setPrefs({...prefs,sms:e.target.checked})}/><label className="form-check-label" htmlFor="smsPref">{t('smsNotifications')}</label></div><div className="col-12"><button className="btn btn-primary">{t('save')}</button></div></form></div></Layout>
 }
 function OtpPage() {
@@ -1424,7 +1454,7 @@ function ProviderActivationPage() {
   }
   const activate=async event=>{
     event.preventDefault()
-    try{await api.post('/auth/provider/activate',{mobile,password,password_confirmation:confirmation});setMessage(t('providerActivated'))}catch(e){setMessage(e.response?.data?.message||t('error'))}
+    try{await api.post('/auth/provider/activate',{mobile,code,password,password_confirmation:confirmation});setMessage(t('providerActivated'))}catch(e){setMessage(e.response?.data?.message||t('error'))}
   }
   return <Layout><div className="form-card"><h1>{t('providerActivation')}</h1>{message&&<div className="alert alert-info">{message}</div>}<form onSubmit={sendOtp} className="row g-3"><div className="col-md-8"><label className="form-label">{t('mobile')}</label><input className="form-control" required value={mobile} onChange={e=>setMobile(e.target.value)}/></div><div className="col-md-4 d-flex align-items-end"><button className="btn btn-primary w-100">{t('sendOtp')}</button></div></form><div className="row g-3 mt-2"><div className="col-md-8"><label className="form-label">{t('otpCode')}</label><input className="form-control" value={code} onChange={e=>setCode(e.target.value)}/></div><div className="col-md-4 d-flex align-items-end"><button type="button" className="btn btn-success w-100" onClick={verifyOtp}>{t('verifyOtp')}</button></div></div><form onSubmit={activate} className="row g-3 mt-2"><div className="col-md-6"><PasswordInput id="activatePassword" label={t('password')} autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)}/></div><div className="col-md-6"><PasswordInput id="activateConfirmation" label={t('confirmPassword')} autoComplete="new-password" value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></div><div className="col-12"><button className="btn btn-primary">{t('activateProvider')}</button></div></form></div></Layout>
 }
@@ -1554,6 +1584,7 @@ function MediaPage() {
       setMessage(t('uploadSuccess'))
     }catch(e){setMessage(e.response?.data?.message||t('error'))}
   }
+  if (!getAuthToken()) return <GuestLoginPrompt />
   return <Layout><div className="form-card"><h1>{t('privateUpload')}</h1>{message&&<div className="alert alert-info">{message}</div>}<form onSubmit={upload} className="row g-3"><div className="col-md-6"><label className="form-label">{t('file')}</label><input type="file" className="form-control" accept=".jpg,.jpeg,.png,.pdf" onChange={e=>setFile(e.target.files?.[0]||null)} required/></div><div className="col-md-6"><label className="form-label">{t('collection')}</label><select className="form-select" value={collection} onChange={e=>setCollection(e.target.value)}><option value="profile">Profile</option><option value="portfolio">Portfolio</option><option value="documents">Documents</option><option value="service">Service</option></select></div><div className="col-12"><button className="btn btn-primary">{t('upload')}</button></div></form></div></Layout>
 }
 function AccountDeletionPage() {
@@ -1564,11 +1595,12 @@ function AccountDeletionPage() {
     event.preventDefault()
     try{await api.delete('/auth/account',{data:{confirmation}});setMessage(t('deletionRequested'));clearAuthToken()}catch(e){setMessage(e.response?.data?.message||t('error'))}
   }
+  if (!getAuthToken()) return <GuestLoginPrompt />
   return <Layout><div className="form-card"><h1>{t('accountDeletion')}</h1>{message&&<div className="alert alert-warning">{message}</div>}<form onSubmit={requestDeletion}><label className="form-label">{t('typeDelete')}</label><input className="form-control mb-3" value={confirmation} onChange={e=>setConfirmation(e.target.value)} required/><button className="btn btn-danger">{t('requestDeletion')}</button></form></div></Layout>
 }
 function AdminSetupScreen({ onAdminLogin }) {
   const { t } = useTranslation()
-  const [form, setForm] = useState({ username: 'Admin07', email: 'engrusman2211@gmail.com', mobile: '03148009273', password: '', password_confirmation: '' })
+  const [form, setForm] = useState({ username: 'Admin07', email: '', mobile: '', password: '', password_confirmation: '' })
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value })
@@ -1751,5 +1783,6 @@ function SplashOverlay() {
 }
 
 export default function App() {
-  return <><SplashOverlay/><BrowserRouter><Routes><Route path="/" element={<SearchPage/>}/><Route path="/login" element={<AuthPage/>}/><Route path="/provider/apply" element={<Navigate to="/login?mode=register&role=provider" replace />}/><Route path="/provider/activate" element={<ProviderActivationPage/>}/><Route path="/providers/:id" element={<ProviderDetailPage/>}/><Route path="/contractor" element={<ContractorPage/>}/><Route path="/office" element={<OfficePage/>}/><Route path="/admin" element={<AdminPage/>}/><Route path="/dashboard" element={<DashboardPage/>}/><Route path="/notifications" element={<NotificationsPage/>}/><Route path="/notification-preferences" element={<NotificationPreferencesPage/>}/><Route path="/otp" element={<OtpPage/>}/><Route path="/password/reset" element={<PasswordResetPage/>}/><Route path="/media" element={<MediaPage/>}/><Route path="/account/delete" element={<AccountDeletionPage/>}/><Route path="*" element={<NotFoundPage/>}/></Routes></BrowserRouter></>
+  const { t } = useTranslation()
+  return <ErrorBoundary message={t('pageError')} retryLabel={t('retry')} homeLabel={t('backToHome')}><SplashOverlay/><BrowserRouter><Routes><Route path="/" element={<SearchPage/>}/><Route path="/login" element={<AuthPage/>}/><Route path="/provider/apply" element={<Navigate to="/login?mode=register&role=provider" replace />}/><Route path="/provider/activate" element={<ProviderActivationPage/>}/><Route path="/providers/:id" element={<ProviderDetailPage/>}/><Route path="/contractor" element={<ContractorPage/>}/><Route path="/office" element={<OfficePage/>}/><Route path="/admin" element={<AdminPage/>}/><Route path="/dashboard" element={<DashboardPage/>}/><Route path="/notifications" element={<NotificationsPage/>}/><Route path="/notification-preferences" element={<NotificationPreferencesPage/>}/><Route path="/otp" element={<OtpPage/>}/><Route path="/password/reset" element={<PasswordResetPage/>}/><Route path="/media" element={<MediaPage/>}/><Route path="/account/delete" element={<AccountDeletionPage/>}/><Route path="*" element={<NotFoundPage/>}/></Routes></BrowserRouter></ErrorBoundary>
 }

@@ -12,9 +12,12 @@ class ReviewController extends Controller
     /** Guest browse: approved reviews of a live provider, no private fields. */
     public function publicForProvider(int $provider)
     {
-        $live=DB::table('provider_profiles')->where('id',$provider)
-            ->where('application_status','approved')->where('is_active',true)
-            ->whereNull('deleted_at')->first(['user_id']);
+        $live=DB::table('provider_profiles')
+            ->join('users','users.id','=','provider_profiles.user_id')
+            ->where('provider_profiles.id',$provider)
+            ->where('provider_profiles.application_status','approved')->where('provider_profiles.is_active',true)
+            ->where('users.status','active')->whereNull('users.deleted_at')
+            ->whereNull('provider_profiles.deleted_at')->first(['provider_profiles.user_id']);
         abort_unless($live,404,'Provider not found');
         $reviews=DB::table('reviews')->join('users','users.id','=','reviews.customer_id')
             ->where('reviews.provider_id',$live->user_id)
@@ -57,6 +60,8 @@ class ReviewController extends Controller
     public function report(Request $request, Review $review)
     {
         $data=$request->validate(['reason'=>['required','string','max:2000']]);
+        abort_if($review->customer_id === $request->user()->id,422,'You cannot report your own review');
+        abort_if(DB::table('review_reports')->where('review_id',$review->id)->where('reported_by',$request->user()->id)->where('status','open')->exists(),422,'You have already reported this review');
         DB::table('review_reports')->insert([
             'review_id'=>$review->id,'reported_by'=>$request->user()?->id,'reason'=>$data['reason'],
             'status'=>'open','created_at'=>now(),'updated_at'=>now(),
@@ -69,9 +74,13 @@ class ReviewController extends Controller
             ->where('role_user.user_id',$request->user()->id)->whereIn('roles.name',['super_admin','staff'])->exists(),403);
         $data=$request->validate([
             'moderation_status'=>['required','in:pending,approved,rejected'],
-            'provider_response'=>['nullable','string','max:2000'],
         ]);
         $review->update($data);
+        DB::table('audit_logs')->insert([
+            'user_id'=>$request->user()->id,'action'=>'review.moderated','auditable_type'=>Review::class,
+            'auditable_id'=>$review->id,'new_values'=>json_encode($data),'ip_address'=>$request->ip(),
+            'created_at'=>now(),'updated_at'=>now(),
+        ]);
         return response()->json(['data'=>$review]);
     }
     public function respond(Request $request, Review $review)
@@ -83,7 +92,7 @@ class ReviewController extends Controller
     }
     public function mine(Request $request)
     {
-        return response()->json(['data'=>Review::where('provider_id',$request->user()->id)
+        return response()->json(['data'=>Review::where(fn($q)=>$q->where('provider_id',$request->user()->id)->orWhere('customer_id',$request->user()->id))
             ->where('moderation_status','approved')->latest()->paginate(20)]);
     }
 }

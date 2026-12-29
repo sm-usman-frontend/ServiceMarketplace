@@ -7,8 +7,6 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Validation\Rules\Password;
 
 /**
@@ -35,18 +33,6 @@ class AdminSetupController extends Controller
     }
 
     public function store(Request $request)
-    {
-        // Serialize first-admin setup across workers. Without a shared lock,
-        // simultaneous requests could both observe an empty admin table.
-        try {
-            return Cache::lock('service-marketplace:first-super-admin', 30)
-                ->block(5, fn () => $this->createFirstAdmin($request));
-        } catch (LockTimeoutException) {
-            return response()->json(['message' => 'Admin setup is already in progress. Please try again shortly.'], 429);
-        }
-    }
-
-    private function createFirstAdmin(Request $request)
     {
         if ($this->superAdminExists()) {
             return response()->json([
@@ -121,6 +107,8 @@ class AdminSetupController extends Controller
                 $user->forceFill($attributes)->save();
             }
             DB::table('role_user')->updateOrInsert(['role_id' => $roleId, 'user_id' => $user->id]);
+            // Purane sessions revoke: promote hue account ka purana token na chale.
+            $user->tokens()->delete();
             DB::table('audit_logs')->insert([
                 'user_id' => $user->id, 'action' => 'admin.first_time_setup',
                 'auditable_type' => User::class, 'auditable_id' => $user->id,

@@ -28,6 +28,8 @@ class OtpController extends Controller
                 'delivery'=>['sms'=>false,'email'=>false],
             ]);
         }
+        $sentToday=DB::table('otp_verifications')->where('mobile',$mobile)->where('created_at','>=',now()->startOfDay())->count();
+        if ($sentToday>=10) return response()->json(['message'=>'Too many codes requested today. Please try again tomorrow.'],429);
         $existing=DB::table('otp_verifications')->where('mobile',$mobile)->where('purpose',$data['purpose'])->latest('id')->first();
         if ($existing && $existing->last_sent_at) {
             $retryAfter=60-now()->diffInSeconds(now()->parse($existing->last_sent_at),true);
@@ -58,7 +60,9 @@ class OtpController extends Controller
         ];
         // Demo code sirf local/testing demo mode mein screen par dikhta hai,
         // production mein kabhi nahi.
-        if (config('app.demo_otp_enabled') && in_array(config('app.env'),['local','testing'],true)) {
+        $demoSetting=DB::table('platform_settings')->where('key','demo_otp_enabled')->value('value');
+        $demoEnabled=$demoSetting===null ? config('app.demo_otp_enabled') : $demoSetting==='true';
+        if ($demoEnabled && in_array(config('app.env'),['local','testing'],true)) {
             $response['demo_otp']=$code;
         }
         return response()->json($response);

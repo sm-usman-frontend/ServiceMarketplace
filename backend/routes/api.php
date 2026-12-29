@@ -26,23 +26,23 @@ Route::prefix('v1')->group(function () {
     Route::get('/providers', [ProviderController::class, 'index']);
     Route::get('/providers/{provider}', [ProviderController::class, 'show'])->whereNumber('provider');
     Route::get('/providers/{provider}/reviews', [ReviewController::class, 'publicForProvider'])->whereNumber('provider');
-    Route::post('/auth/register', [AuthController::class, 'register']);
+    Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:20,1');
     // First-time Super Admin setup: sirf jab koi super_admin na ho (Round 8).
     Route::get('/admin/setup-status', [AdminSetupController::class, 'status']);
     Route::post('/admin/setup', [AdminSetupController::class, 'store'])->middleware('throttle:5,1');
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:20,1');
     Route::post('/auth/password/reset', [AuthController::class, 'resetPassword'])->middleware('throttle:10,1');
-    Route::post('/auth/provider/activate', [AuthController::class, 'activateProvider']);
+    Route::post('/auth/provider/activate', [AuthController::class, 'activateProvider'])->middleware('throttle:10,1');
     Route::post('/otp/send', [OtpController::class, 'send'])->middleware('throttle:10,1');
     Route::post('/otp/verify', [OtpController::class, 'verify'])->middleware('throttle:20,1');
-    Route::post('/contractor-inquiries', [ContractorInquiryController::class, 'store']);
+    Route::post('/contractor-inquiries', [ContractorInquiryController::class, 'store'])->middleware('throttle:20,1');
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::post('/auth/password/change', [AuthController::class, 'changePassword'])->middleware('throttle:10,1');
         Route::delete('/auth/account', [AuthController::class, 'deleteAccount']);
-        Route::post('/service-requests', [ServiceRequestController::class, 'store']);
+        Route::post('/service-requests', [ServiceRequestController::class, 'store'])->middleware('throttle:30,1');
         Route::get('/service-requests', [ServiceRequestController::class, 'index']);
         Route::patch('/service-requests/{serviceRequest}', [ServiceRequestController::class, 'transition']);
         Route::post('/providers/apply', [ProviderController::class, 'apply']);
@@ -53,7 +53,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/providers/me/photo', [DashboardController::class, 'uploadPhoto']);
         Route::get('/providers/me/domain', [ProviderController::class, 'domain']);
         Route::put('/providers/me/domain', [ProviderController::class, 'updateDomain']);
-        Route::post('/reviews', [ReviewController::class, 'store']);
+        Route::post('/reviews', [ReviewController::class, 'store'])->middleware('throttle:30,1');
         Route::get('/reviews/mine', [ReviewController::class, 'mine']);
         Route::post('/reviews/{review}/report', [ReviewController::class, 'report']);
         Route::patch('/reviews/{review}/respond', [ReviewController::class, 'respond']);
@@ -170,9 +170,10 @@ Route::prefix('v1')->group(function () {
             $data=$request->validate([
                 'in_app'=>['boolean'],'email'=>['boolean'],'sms'=>['boolean'],'locale'=>['in:en,ur,roman'],
             ]);
+            $existing=DB::table('notification_preferences')->where('user_id',$request->user()->id)->first();
             DB::table('notification_preferences')->updateOrInsert(
                 ['user_id'=>$request->user()->id],
-                [...$data,'user_id'=>$request->user()->id,'updated_at'=>now(),'created_at'=>now()]
+                [...$data,'user_id'=>$request->user()->id,'updated_at'=>now(),'created_at'=>$existing->created_at ?? now()]
             );
             return response()->json(['message'=>'Preferences saved']);
         });

@@ -22,6 +22,21 @@ class ServiceRequestController extends Controller
             'note'=>['nullable','string','max:2000'],
         ]);
         $old=$serviceRequest->status;
+        // Role-wise state machine: har koi har status nahi laga sakta.
+        $isCustomer=$request->user()->id === $serviceRequest->customer_id;
+        $allowed=[
+            'pending'=>['customer'=>['cancelled'],'provider'=>['approved','rejected','under_review','cancelled']],
+            'under_review'=>['customer'=>['cancelled'],'provider'=>['approved','rejected','cancelled']],
+            'approved'=>['customer'=>['cancelled'],'provider'=>['contact_unlocked','in_progress','cancelled']],
+            'contact_unlocked'=>['customer'=>['cancelled','disputed'],'provider'=>['in_progress','cancelled','disputed']],
+            'in_progress'=>['customer'=>['completed','cancelled','disputed'],'provider'=>['completed','cancelled','disputed']],
+            'completed'=>['customer'=>['disputed'],'provider'=>['disputed']],
+            'rejected'=>['customer'=>[],'provider'=>[]],
+            'cancelled'=>['customer'=>[],'provider'=>[]],
+            'disputed'=>['customer'=>[],'provider'=>[]],
+        ];
+        $role=$isCustomer?'customer':'provider';
+        abort_unless(in_array($data['status'], $allowed[$old][$role] ?? [], true), 422, 'This status change is not allowed from '.$old);
         if($data['status']==='contact_unlocked'){
             abort_unless(
                 (DB::table('platform_settings')->where('key','payment_mode')->value('value')??'free_manual')==='free_manual'
@@ -63,6 +78,8 @@ class ServiceRequestController extends Controller
             'old_values'=>json_encode(['status'=>$old]),'new_values'=>json_encode(['status'=>$data['status'],'note'=>$data['note']??null]),
             'ip_address'=>$request->ip(),'created_at'=>now(),'updated_at'=>now(),
         ]);
+        $unlocked=$serviceRequest->contact_unlocked_at!==null && in_array($serviceRequest->status,['contact_unlocked','in_progress','completed'],true);
+        if(!$unlocked) $serviceRequest->makeHidden(['location']);
         return response()->json(['data'=>$serviceRequest]);
     }
     public function index(Request $request)
@@ -71,7 +88,7 @@ class ServiceRequestController extends Controller
             $q->where('customer_id',$request->user()->id)->orWhere('provider_id',$request->user()->id);
         })->latest()->paginate(20);
         $query->getCollection()->transform(function($item) use ($request){
-            $unlocked=$item->status==='contact_unlocked' && $item->contact_unlocked_at!==null;
+            $unlocked=$item->contact_unlocked_at!==null && in_array($item->status,['contact_unlocked','in_progress','completed'],true);
             $participant=$request->user()->id === $item->customer_id || $request->user()->id === $item->provider_id;
             if(!$unlocked || !$participant){
                 $item->makeHidden(['location']);
@@ -86,7 +103,7 @@ class ServiceRequestController extends Controller
             'provider_id' => ['required','integer','exists:users,id'],
             'title' => ['required','string','max:150'],
             'description' => ['required','string','max:3000'],
-            'preferred_at' => ['nullable','date'],
+            'preferred_at' => ['nullable','date','after:now','before:+1 year'],
             'location' => ['required','string','max:255'],
             'contact_preference' => ['required','in:chat,phone,email'],
             'consent' => ['accepted'],
@@ -99,6 +116,7 @@ class ServiceRequestController extends Controller
             ->whereNull('provider_profiles.deleted_at')
             ->exists();
         abort_unless($providerApproved,422,'Only approved providers accept service requests');
+        abort_if($data['provider_id'] === $request->user()->id,422,'You cannot send a service request to yourself');
         $duplicate=ServiceRequest::where('customer_id',$request->user()->id)
             ->where('provider_id',$data['provider_id'])
             ->whereIn('status',['pending','under_review','approved','contact_unlocked','in_progress'])
@@ -108,6 +126,12 @@ class ServiceRequestController extends Controller
             ...$data,
             'customer_id' => $request->user()->id,
             'status' => 'pending',
+        ]);
+        DB::table('notifications')->insert([
+            'id'=>str()->uuid(),'type'=>'service_request_new',
+            'notifiable_type'=>\App\Models\User::class,'notifiable_id'=>$data['provider_id'],
+            'data'=>json_encode(['service_request_id'=>$serviceRequest->id,'title'=>$data['title']]),
+            'created_at'=>now(),'updated_at'=>now(),
         ]);
         DB::table('consent_records')->insert([
             'user_id'=>$request->user()->id,'purpose'=>'service_request','version'=>'1',

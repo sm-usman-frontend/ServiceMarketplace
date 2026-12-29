@@ -51,15 +51,20 @@ class ProviderController extends Controller
             'languages' => ['nullable','array','max:20'],
             'languages.*' => ['string','max:50'],
             'experience_years' => ['nullable','integer','min:0','max:70'],
-            'indicative_rate' => ['nullable','numeric','min:0'],
+            'indicative_rate' => ['nullable','numeric','min:0','max:10000000'],
             'latitude'=>['nullable','numeric','between:-90,90'],
             'longitude'=>['nullable','numeric','between:-180,180'],
         ]);
         $skills = AuthController::normalizeSkills($data['skills'] ?? []);
         $data['skills'] = $skills ? implode(', ', $skills) : null;
+        $existing = ProviderProfile::withTrashed()->where('user_id', $request->user()->id)->first();
+        if ($existing && $existing->trashed()) $existing->restore();
+        $keepApproved = $existing && $existing->application_status === 'approved';
         $profile = ProviderProfile::updateOrCreate(
             ['user_id' => $request->user()->id],
-            [...$data, 'application_status' => 'pending_review', 'is_active' => false]
+            [...$data,
+             'application_status' => $keepApproved ? 'approved' : 'pending_review',
+             'is_active' => $keepApproved ? (bool) $existing->is_active : false]
         );
         DB::table('provider_skills')->where('provider_profile_id', $profile->id)->delete();
         foreach ($skills as $skill) {
@@ -142,18 +147,18 @@ class ProviderController extends Controller
         DB::transaction(function() use ($profile,$data){
             if(array_key_exists('skills',$data)){
                 DB::table('provider_skills')->where('provider_profile_id',$profile->id)->delete();
-                foreach(array_unique($data['skills']) as $skill){
+                foreach(array_unique($data['skills'] ?? []) as $skill){
                     DB::table('provider_skills')->insert(['provider_profile_id'=>$profile->id,'name'=>$skill,'created_at'=>now(),'updated_at'=>now()]);
                 }
             }
             if(array_key_exists('areas',$data)){
                 DB::table('provider_service_areas')->where('provider_profile_id',$profile->id)->delete();
-                foreach($data['areas'] as $area){
+                foreach($data['areas'] ?? [] as $area){
                     DB::table('provider_service_areas')->insert(['provider_profile_id'=>$profile->id,'city'=>$area['city'],'area'=>$area['area']??null,'radius_km'=>$area['radius_km']??10,'created_at'=>now(),'updated_at'=>now()]);
                 }
             }
             if(array_key_exists('availability',$data)){
-                foreach($data['availability'] as $availability){
+                foreach($data['availability'] ?? [] as $availability){
                     DB::table('provider_availability')->updateOrInsert(
                         ['provider_profile_id'=>$profile->id,'day_of_week'=>$availability['day_of_week']],
                         ['starts_at'=>$availability['starts_at']??null,'ends_at'=>$availability['ends_at']??null,'is_available'=>$availability['is_available']??true,'updated_at'=>now(),'created_at'=>now()]
@@ -221,6 +226,11 @@ class ProviderController extends Controller
     public function index(Request $request)
     {
         $request->validate([
+            'province'=>['nullable','string','max:100'],'city'=>['nullable','string','max:100'],'area'=>['nullable','string','max:100'],
+            'category'=>['nullable','string','max:100'],'service'=>['nullable','string','max:100'],
+            'search'=>['nullable','string','max:200'],'q'=>['nullable','string','max:200'],
+            'sort'=>['nullable','in:nearest,rating,experience,available'],
+            'available'=>['nullable','boolean'],
             'lat' => ['nullable', 'numeric', 'between:-90,90'],
             'lng' => ['nullable', 'numeric', 'between:-180,180'],
             'radius' => ['nullable', 'numeric', 'min:0', 'max:500'],
@@ -238,9 +248,9 @@ class ProviderController extends Controller
             ->whereNull('categories.deleted_at')
             ->whereNull('users.deleted_at');
 
-        if ($request->filled('province')) $query->where('provider_profiles.province', 'like', '%'.$request->string('province').'%');
-        if ($request->filled('city')) $query->where('provider_profiles.city', 'like', '%'.$request->string('city').'%');
-        if ($request->filled('area')) $query->where('provider_profiles.area', 'like', '%'.$request->string('area').'%');
+        if ($request->filled('province')) $query->where('provider_profiles.province', 'like', '%'.addcslashes((string)$request->query('province'), '%_\\').'%');
+        if ($request->filled('city')) $query->where('provider_profiles.city', 'like', '%'.addcslashes((string)$request->query('city'), '%_\\').'%');
+        if ($request->filled('area')) $query->where('provider_profiles.area', 'like', '%'.addcslashes((string)$request->query('area'), '%_\\').'%');
 
         // Explicit service/category filter (dropdown value or typed text).
         $service = $this->normalizeSearch((string) ($request->query('category') ?? $request->query('service') ?? ''));
@@ -282,12 +292,13 @@ class ProviderController extends Controller
                 }
             }
             $stopWords = ['mujhe','chahiye','chaiye','hai','hoon','mein','me','ka','ki','ke','wala','wali','please','i','need','want','a','an','the','in','near','nearby','mere','qareeb','nazdeek','koi','acha','مجھے','چاہیے','ہے','میں','کا','کی','والا','قریب'];
-            $tokens = array_values(array_filter(
+            $tokens = array_slice(array_values(array_filter(
                 preg_split('/\s+/u', trim($remaining)) ?: [],
                 fn ($token) => $token !== '' && !in_array($token, $stopWords, true)
-            ));
+            )), 0, 8);
         }
 
+        if ($request->boolean('available')) $query->where('provider_profiles.availability_status', 'available');
         $fields = ['categories.name','provider_profiles.business_name','provider_profiles.description',
             'provider_profiles.skills','provider_profiles.province','provider_profiles.city','provider_profiles.area'];
         if ($tokens) {
@@ -318,14 +329,24 @@ class ProviderController extends Controller
             'provider_profiles.business_name', 'provider_profiles.description',
             'provider_profiles.province', 'provider_profiles.city', 'provider_profiles.area',
             'provider_profiles.service_radius_km', 'provider_profiles.experience_years',
-            'provider_profiles.indicative_rate', 'provider_profiles.languages', 'provider_profiles.skills',
-            DB::raw("(SELECT GROUP_CONCAT(name, ', ') FROM provider_skills WHERE provider_skills.provider_profile_id = provider_profiles.id) as skills_list"),
+            'provider_profiles.indicative_rate', 'provider_profiles.languages', 'provider_profiles.skills', 'provider_profiles.availability_status',
+            DB::raw(DB::connection()->getDriverName() === 'mysql'
+                ? "(SELECT GROUP_CONCAT(name SEPARATOR ', ') FROM provider_skills WHERE provider_skills.provider_profile_id = provider_profiles.id) as skills_list"
+                : "(SELECT GROUP_CONCAT(name, ', ') FROM provider_skills WHERE provider_skills.provider_profile_id = provider_profiles.id) as skills_list"),
         ];
         $ratingSelect = [
             DB::raw("(SELECT ROUND(AVG(rating),1) FROM reviews WHERE reviews.provider_id = users.id AND reviews.moderation_status = 'approved' AND reviews.deleted_at IS NULL) as rating_average"),
             DB::raw("(SELECT COUNT(*) FROM reviews WHERE reviews.provider_id = users.id AND reviews.moderation_status = 'approved' AND reviews.deleted_at IS NULL) as reviews_count"),
         ];
 
+        $sort = $request->query('sort');
+        if ($sort === 'rating') {
+            $query->orderByRaw("(SELECT COALESCE(AVG(rating),0) FROM reviews WHERE reviews.provider_id = users.id AND reviews.moderation_status = 'approved' AND reviews.deleted_at IS NULL) DESC");
+        } elseif ($sort === 'experience') {
+            $query->orderByDesc('provider_profiles.experience_years');
+        } elseif ($sort === 'available') {
+            $query->orderByRaw("CASE WHEN provider_profiles.availability_status = 'available' THEN 0 WHEN provider_profiles.availability_status = 'busy' THEN 1 ELSE 2 END");
+        }
         if ($request->boolean('verified')) {
             $query->orderByRaw("(SELECT COUNT(*) FROM reviews WHERE reviews.provider_id = users.id AND reviews.moderation_status = 'approved' AND reviews.deleted_at IS NULL) DESC")
                 ->orderByRaw("(SELECT COALESCE(AVG(rating),0) FROM reviews WHERE reviews.provider_id = users.id AND reviews.moderation_status = 'approved' AND reviews.deleted_at IS NULL) DESC")
@@ -404,8 +425,11 @@ class ProviderController extends Controller
             ->where('categories.is_active', true)
             ->where('users.status', 'active')
             ->whereNull('provider_profiles.deleted_at')
+            ->whereNull('categories.deleted_at')
             ->whereNull('users.deleted_at')
-            ->first(['provider_profiles.id','users.id as user_id','users.name','categories.name as category','categories.slug as category_slug','categories.image_path as category_image_path','provider_profiles.profile_photo_path','provider_profiles.business_name','provider_profiles.description','provider_profiles.province','provider_profiles.city','provider_profiles.area','provider_profiles.service_radius_km','provider_profiles.experience_years','provider_profiles.indicative_rate','provider_profiles.languages','provider_profiles.skills',DB::raw("(SELECT GROUP_CONCAT(name, ', ') FROM provider_skills WHERE provider_skills.provider_profile_id = provider_profiles.id) as skills_list")]);
+            ->first(['provider_profiles.id','users.id as user_id','users.name','categories.name as category','categories.slug as category_slug','categories.image_path as category_image_path','provider_profiles.profile_photo_path','provider_profiles.business_name','provider_profiles.description','provider_profiles.province','provider_profiles.city','provider_profiles.area','provider_profiles.service_radius_km','provider_profiles.experience_years','provider_profiles.indicative_rate','provider_profiles.languages','provider_profiles.skills',DB::raw(DB::connection()->getDriverName() === 'mysql'
+                ? "(SELECT GROUP_CONCAT(name SEPARATOR ', ') FROM provider_skills WHERE provider_skills.provider_profile_id = provider_profiles.id) as skills_list"
+                : "(SELECT GROUP_CONCAT(name, ', ') FROM provider_skills WHERE provider_skills.provider_profile_id = provider_profiles.id) as skills_list")]);
         if ($profile) {
             $profile->is_verified = true;
             $profile->rating_average = DB::table('reviews')->where('provider_id', $profile->user_id)->where('moderation_status','approved')->whereNull('deleted_at')->avg('rating');

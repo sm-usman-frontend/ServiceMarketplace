@@ -71,10 +71,13 @@ class ApiHealthTest extends TestCase
         config(['app.env'=>'local','app.demo_otp_enabled'=>true]);
         $send=$this->postJson('/api/v1/otp/send',['mobile'=>$user->mobile,'purpose'=>'password_reset'])->assertOk();
         $code=$send->json('demo_otp');
-        $this->postJson('/api/v1/otp/verify',['mobile'=>$user->mobile,'purpose'=>'password_reset','code'=>$code])->assertOk();
-
+        // Round 13: code reset request mein lazmi hai; bina code reset band hai
+        // (verified-window takeover rok), code ke sath reset chalta hai.
         $this->postJson('/api/v1/auth/password/reset',[
             'mobile'=>$user->mobile,'password'=>'newpassword123','password_confirmation'=>'newpassword123',
+        ])->assertStatus(422);
+        $this->postJson('/api/v1/auth/password/reset',[
+            'mobile'=>$user->mobile,'code'=>$code,'password'=>'newpassword123','password_confirmation'=>'newpassword123',
         ])->assertOk();
     }
     public function test_sitemap_is_public_xml(): void
