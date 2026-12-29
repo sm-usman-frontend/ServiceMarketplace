@@ -142,7 +142,7 @@ function Layout({ children }) {
           <nav className="desktop-nav" aria-label="Main navigation">
             <NavLink to="/">{t('find')}</NavLink>
             <NavLink to="/contractor">{t('contractor')}</NavLink>
-            {token ? <><NavLink to="/dashboard">{t('dashboard')}</NavLink><NavLink to="/notifications">{t('notifications')}</NavLink><button onClick={logout}>{t('logout')}</button></> : <span className="auth-actions"><NavLink className="auth-signup" to="/login?mode=register">{t('signUp')}</NavLink><NavLink className="auth-login" to="/login">{t('login')}</NavLink></span>}
+            {token ? <><NavLink to="/dashboard">{t('dashboard')}</NavLink><NavLink to="/notifications">{t('notifications')}</NavLink><button onClick={logout}>{t('logout')}</button></> : null}
           </nav>
           <div className="dots-menu-wrap" ref={menuRef}>
             <button type="button" className="dots-menu-button" aria-label={t('moreMenu')} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>⋮</button>
@@ -452,7 +452,7 @@ function SearchPage() {
         setProviders([])
         setTotal(null)
         setWidened(false)
-        setSearchError(error?.code === 'API_NOT_CONFIGURED' ? error.message : t('searchError'))
+        setSearchError(error?.code === 'API_NOT_CONFIGURED' ? error.message : (!error?.response ? t('providersBackendError') : t('searchError')))
       } finally {
         if (!controller.signal.aborted) setLoading(false)
       }
@@ -675,6 +675,14 @@ function SearchPage() {
               </button>
               {isGuest && <span className="guest-note">{t('guestBrowseNote')}</span>}
             </div>
+            <div className="col-12 hero-auth">
+              {isGuest ? (<>
+                <NavLink className="hero-auth-btn hero-auth-signup" to="/login?mode=register">✎ {t('signUp')}</NavLink>
+                <NavLink className="hero-auth-btn hero-auth-login" to="/login">➜ {t('login')}</NavLink>
+              </>) : (
+                <NavLink className="hero-auth-btn hero-auth-login" to="/dashboard">◉ {t('dashboard')}</NavLink>
+              )}
+            </div>
             {notice && <div className="col-12"><div className="search-notice" role="status">{notice}</div></div>}
           </div>
         </div>
@@ -721,7 +729,7 @@ function SearchPage() {
         {verifiedLoading ? (
           <div className="provider-card text-center"><p className="mb-0">{t('searching')}</p></div>
         ) : verifiedError ? (
-          <div className="provider-card text-center"><p>{t('searchError')}</p><button type="button" className="btn btn-primary" onClick={() => setReloadNonce((value) => value + 1)}>{t('retry')}</button></div>
+          <div className="provider-card provider-error-card text-center"><p>⚠️ {t('providersBackendError')}</p><button type="button" className="btn btn-primary" onClick={() => setReloadNonce((value) => value + 1)}>{t('retry')}</button></div>
         ) : verifiedProviders.length === 0 ? (
           <div className="provider-card text-center"><p className="mb-0">{t('noVerifiedProviders')}</p></div>
         ) : (
@@ -734,14 +742,15 @@ function SearchPage() {
       <section ref={resultsRef} className="results-section" aria-live="polite">
         <div className="results-head">
           <h2 className="section-title mb-0">{t('resultsTitle')}{total != null ? ` (${total})` : ''}</h2>
+          <span className="status-chip">{t('registeredProvidersHint')}</span>
           {coords && <span className="status-chip">{t('resultsNearYou')}</span>}
         </div>
         {widened && <div className="search-notice mb-3" role="status">{t('noProvidersWidened')}</div>}
         {loading ? (
           <div className="provider-card text-center"><p className="mb-0">{t('searching')}</p></div>
         ) : searchError ? (
-          <div className="provider-card text-center">
-            <p>{searchError}</p>
+          <div className="provider-card provider-error-card text-center">
+            <p>⚠️ {searchError}</p>
             <button type="button" className="btn btn-primary" onClick={() => setReloadNonce((value) => value + 1)}>{t('retry')}</button>
           </div>
         ) : providers.length === 0 ? (

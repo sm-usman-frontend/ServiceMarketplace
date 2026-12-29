@@ -143,11 +143,13 @@ test('popular services shows all trades categories', async ({ page }) => {
   }
 })
 
-test('header has Sign up and Login buttons, password eye toggles visibility', async ({ page }) => {
+test('hero has Sign up and Login buttons (header mein nahi), password eye toggles visibility', async ({ page }) => {
   await page.goto('/')
   const header = page.locator('header')
-  await expect(header.getByRole('link', { name: 'Sign up', exact: true })).toBeVisible()
-  await expect(header.getByRole('link', { name: 'Login', exact: true })).toBeVisible()
+  await expect(header.getByRole('link', { name: 'Sign up', exact: true })).toHaveCount(0)
+  await expect(header.getByRole('link', { name: 'Login', exact: true })).toHaveCount(0)
+  await expect(page.locator('.hero-auth-signup')).toBeVisible()
+  await expect(page.locator('.hero-auth-login')).toBeVisible()
   await page.goto('/login')
   const password = page.getByLabel('Password', { exact: true })
   await password.fill('Secret12345')
@@ -411,7 +413,7 @@ test('round12 three dots menu, clean footer, verified providers section, unknown
   await expect(page.getByRole('menu', { name: 'More menu' })).toBeVisible()
 })
 
-test('round13 regression: header sign up/login, three-dots, footer, verified, mobile 390 no overflow', async ({ page }) => {
+test('round13 regression: hero sign up/login, three-dots, footer, verified, mobile 390 no overflow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
   await expect(page.getByRole('link', { name: 'Sign up' }).first()).toBeVisible()
@@ -421,6 +423,31 @@ test('round13 regression: header sign up/login, three-dots, footer, verified, mo
   await page.keyboard.press('Escape')
   await expect(page.getByRole('heading', { name: /Popular Services/i })).toBeVisible()
   await expect(page.getByRole('heading', { name: /Verified Providers/i })).toBeVisible()
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(1)
+})
+
+test('round14: approved provider Verified + Registered dono mein, purana saved address web par saaf', async ({ page }) => {
+  const provider = {
+    id: 4242, business_name: 'Round14 Plumber', is_verified: true,
+    category: 'Plumber', category_slug: 'plumber', category_image_url: '/images/categories/plumber.svg',
+    city: 'Lahore', area: 'Fawara Chowk', province: 'Punjab',
+    rating_average: 4.8, reviews_count: 3, skills: 'Plumber', availability_status: 'available',
+  }
+  await page.route('**/api/v1/providers**', (route) => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ data: [provider], total: 1 }),
+  }))
+  await page.addInitScript(() => localStorage.setItem('apiBaseUrl', 'http://192.168.1.99:8000'))
+  await page.goto('/')
+  await expect(page.locator('.verified-section').getByText('Round14 Plumber')).toBeVisible()
+  await expect(page.locator('.results-section').getByText('Round14 Plumber')).toBeVisible()
+  await expect(page.locator('.verified-section').getByText('✓ Verified', { exact: true })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('apiBaseUrl'))).toBeNull()
+  await expect(page.locator('header').getByRole('link', { name: 'Sign up', exact: true })).toHaveCount(0)
+  await expect(page.locator('.hero-auth-signup')).toBeVisible()
+  await expect(page.locator('.hero-auth-login')).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow).toBeLessThanOrEqual(1)
 })

@@ -53,6 +53,15 @@ function validateBaseUrl(raw) {
 }
 
 function readStoredOverride() {
+  // Web par saved server address kabhi istemal nahi hota: web hamesha
+  // relative /api/v1 (Vite proxy / hosting) se backend ko jata hai.
+  // Purana phone-test LAN address browser mein reh jaye to providers
+  // load fail ho jate thay — web par usay saaf kar do. Native app mein
+  // saved address zaroori hai, wahan barkarar rehta hai.
+  if (!isNative) {
+    try { localStorage.removeItem('apiBaseUrl') } catch { /* ignore */ }
+    return null
+  }
   let stored = null
   try {
     stored = localStorage.getItem('apiBaseUrl')
@@ -173,7 +182,16 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    // Ek dafa khud retry: sirf GET aur sirf jab server tak pohanch hi nahi
+    // hua (backend abhi start ho raha ho / lamha bhar ka connection drop).
+    const config = error?.config
+    if (config && !config.__retriedOnce && (config.method || 'get').toLowerCase() === 'get'
+      && !error?.response && error?.code !== 'ERR_CANCELED' && !config.signal?.aborted) {
+      config.__retriedOnce = true
+      await new Promise((resolve) => { setTimeout(resolve, 900) })
+      if (!config.signal?.aborted) return api.request(config)
+    }
     // Expired/revoked token: clear it so the UI falls back to guest mode
     // instead of failing every request. Never force a redirect — guests
     // are allowed to browse.

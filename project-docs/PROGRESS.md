@@ -197,3 +197,11 @@
 - [x] Teeno languages: 372/372/372 keys barabar, English mode ke Roman Urdu strings theek, ghalat saved locale par app nahi girti; .gitignore native build/public copies, Vite scan/watch android/ios ignore
 - [x] Tests: backend 68 passed (615 assertions, naye 7 Round13 tests), frontend lint 0/0, build kamyab, E2E 23/23 asal backend ke sath
 - [ ] Baqi sirf bahar ki cheezon par: domain/hosting/SSL/production MySQL, asal SMS provider, SMTP email, Apple Developer/TestFlight, Android release keystore/Play account, office asal data, legal review. Registration par OTP enforcement aur approved profile edit re-review abhi nahi (flow todne ke bajaye wazeh baqi rakha)
+
+## Round 14 — Providers load fix + hero Sign up/Login (2026-12-29)
+- [x] Wajah: backend band ho ya browser mein purana phone-test LAN server address saved ho to Verified/Registered dono "could not be loaded" dete thay (categories fallback se dikh jati theen). Web par saved address ab saaf/ignore hota hai, web hamesha relative /api/v1 proxy se jata hai; native app mein saved address barkarar
+- [x] GET request server tak na pohanchay to ek dafa khud retry; error message teeno languages mein wazeh: backend bhi chalana lazmi hai (cd backend, php artisan serve)
+- [x] Sabit: fresh DB par pending provider public lists mein nahi, Super Admin approve ke baad Verified + Registered dono mein is_verified badge + category image ke sath foran show
+- [x] Sign up/Login header se hataye (user hukm); hero search container mein location fields ke neeche bare buttons: Sign up sabz, Login neela; logged-in ko Dashboard button; three-dots menu header mein barkarar (us mein Sign up/Login links hain), mobile bottom nav barkarar
+- [x] Home polish: Verified section sabz tint card, Registered hint chip, error card wazeh, spacing/mobile 390px/RTL theek
+- [x] Tests: backend 68 passed (615 assertions), lint 0/0, build kamyab, E2E 24/24 asal backend ke sath (naya round14 test samet)

@@ -290,3 +290,19 @@
   .brand span { max-width: 96px; }
   .language-select { max-width: 92px; }
 }
+
+/* Round 14: hero Sign up/Login, providers load error, home polish */
+.hero-auth{display:flex;gap:12px;flex-wrap:wrap;margin-top:4px}
+.hero-auth-btn{flex:1 1 160px;display:inline-flex;align-items:center;justify-content:center;gap:.5rem;padding:.85rem 1.2rem;border-radius:14px;font-weight:900;font-size:1.05rem;text-decoration:none;color:#fff;transition:transform .15s ease,box-shadow .15s ease}
+.hero-auth-btn:hover{color:#fff;transform:translateY(-2px)}
+.hero-auth-signup{background:linear-gradient(135deg,#16a34a,#15803d);box-shadow:0 12px 24px rgba(22,163,74,.35)}
+.hero-auth-signup:hover{box-shadow:0 16px 30px rgba(22,163,74,.45)}
+.hero-auth-login{background:linear-gradient(135deg,#2563eb,#1d4ed8);box-shadow:0 12px 24px rgba(37,99,235,.35)}
+.hero-auth-login:hover{box-shadow:0 16px 30px rgba(37,99,235,.45)}
+.verified-section{background:linear-gradient(180deg,#eafaf0,#f4fbf7);border:1px solid #cdeed9;border-radius:22px;padding:20px;margin-bottom:26px}
+.results-section{margin-bottom:10px}
+.results-head{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:14px}
+.provider-error-card{background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;padding:26px 20px}
+.provider-error-card p{max-width:560px;margin:0 auto 14px;font-weight:600}
+.section-title{color:var(--sm-navy);font-weight:900;letter-spacing:-.02em}
+@media(max-width:576px){.hero-auth-btn{flex:1 1 130px;padding:.8rem .6rem;font-size:1rem}.verified-section{padding:16px 14px;border-radius:18px}}
